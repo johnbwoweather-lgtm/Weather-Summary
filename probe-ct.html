@@ -1,0 +1,17 @@
+<!DOCTYPE html><html><body><pre id="o">running…</pre><script>
+const o=document.getElementById('o');const log=s=>o.textContent+='\n'+s;
+(async()=>{
+ try{const r=await fetch('https://climatetoolbox.org/openapi.json');log('CORS openapi: '+r.status);}catch(e){log('CORS openapi FAILED '+e);}
+ try{
+  const h=await (await fetch('https://climatetoolbox.org/tool/Seasonal-Forecast-Graphs')).text();
+  const srcs=[...h.matchAll(/<script[^>]*src="([^"]+)"/g)].map(m=>m[1]);log('scripts: '+srcs.join(' | '));
+  const inl=[...h.matchAll(/<script(?![^>]*src)[^>]*>([\s\S]*?)<\/script>/g)].map(m=>m[1]).join('\n');
+  log('INLINE:\n'+inl.slice(0,3000));
+  for(const s of srcs){ if(/cdn|highcharts|leaflet|jquery/i.test(s))continue;
+    const u=new URL(s,'https://climatetoolbox.org/').href; const t=await (await fetch(u)).text();
+    const hits=t.split('\n').filter(l=>/nmme|data-path|dataPath|get-netcdf|forecast|variable/i.test(l)).map(l=>l.trim().slice(0,400));
+    log('== '+u+' ('+t.length+')\n'+hits.slice(0,120).join('\n'));}
+ }catch(e){log('ERR '+e);}
+ log('DONE');
+})();
+</script></body></html>
