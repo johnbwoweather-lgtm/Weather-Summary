@@ -131,7 +131,7 @@
   var WINDY_LAYERS = [['radar', 'Radar'], ['wind', 'Wind'], ['gust', 'Wind Gusts'], ['temp', 'Temperature'], ['rain', 'Rain & Thunder'], ['clouds', 'Clouds'], ['rainAccu', 'Rain Totals'], ['snowAccu', 'New Snow'], ['wetbulbtemp', 'Wet Bulb']];
   var root = document.getElementById('bwofe');
   var $ = function (id) { return document.getElementById(id); };
-  var cur = 'faith';
+  var cur = 'elizita';
   try { var saved = localStorage.getItem('bwofe-tab'); if (saved) cur = saved; } catch (e) {}
 
   // ---------- helpers ----------
@@ -208,8 +208,18 @@
         fetch('https://api.open-meteo.com/v1/forecast?latitude=' + L.lat + '&longitude=' + L.lon + '&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,precipitation&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=America%2FChicago')
           .then(function (r) { return r.json(); }).then(function (j) { L.now = j.current; }).catch(function () { L.now = null; })
       ];
-      return Promise.all(jobs);
+      return Promise.all(jobs).then(function () { L.cur = currentOf(L); });
     }).catch(function (e) { L.err = e; });
+  }
+
+  // Current conditions: Open-Meteo first, newest NWS station observation as the backup.
+  function currentOf(L) {
+    var n = L.now;
+    if (n && n.temperature_2m != null) return {temp: n.temperature_2m, text: WMO[n.weather_code] || '', wdir: n.wind_direction_10m, wspd: n.wind_speed_10m, gust: n.wind_gusts_10m, rh: n.relative_humidity_2m, pres: n.pressure_msl ? n.pressure_msl * 0.02953 : null, src: 'Open-Meteo'};
+    var o = (L.obs || []).filter(function (x) { return x.temperature && x.temperature.value != null; })[0];
+    if (!o) return null;
+    var v = function (k) { return o[k] && o[k].value; };
+    return {temp: cToF(v('temperature')), text: o.textDescription || '', wdir: v('windDirection'), wspd: kmhToMph(v('windSpeed')), gust: kmhToMph(v('windGust')), rh: v('relativeHumidity'), pres: v('barometricPressure') ? v('barometricPressure') / 3386.39 : null, src: 'NWS ' + (L.station || 'station'), time: new Date(o.timestamp)};
   }
 
   // Past 7 days of observations from the nearest station that has data.
@@ -277,7 +287,7 @@
     $('fe-hazards').innerHTML = LOCS.map(function (L) {
       var al = L.alerts || [], cls = 'ok';
       if (al.length) { cls = al.some(function (a) { return sev(a.event) === 'warn'; }) ? 'warn' : al.some(function (a) { return sev(a.event) === 'watch'; }) ? 'watch' : 'adv'; }
-      var n = L.now, cond = n ? '<div class="t">' + r(n.temperature_2m) + '°F</div><div class="s">' + esc(WMO[n.weather_code] || '') + '</div><div class="s">Wind ' + compass(n.wind_direction_10m) + ' ' + r(n.wind_speed_10m) + ' mph' + (n.wind_gusts_10m >= n.wind_speed_10m + 8 ? ', gusts ' + r(n.wind_gusts_10m) : '') + '</div>' : '<div class="s">Current conditions unavailable</div>';
+      var n = L.cur, cond = n ? '<div class="t">' + r(n.temp) + '°F</div><div class="s">' + esc(n.text) + '</div><div class="s">Wind ' + compass(n.wdir) + ' ' + r(n.wspd) + ' mph' + (n.gust && n.gust >= (n.wspd || 0) + 8 ? ', gusts ' + r(n.gust) : '') + '</div>' : '<div class="s">Current conditions unavailable</div>';
       var a = al.length ? al.map(function (x) { return '⚠ ' + esc(x.event); }).filter(function (v, i, s) { return s.indexOf(v) === i; }).join('<br>') : (L.alerts ? '✓ None' : 'Alerts unavailable');
       return '<button class="fe-hz ' + cls + '" data-go="' + L.id + '"><div class="nm">' + esc(L.name) + (al.length ? '<span>Details ›</span>' : '') + '</div>' + cond + '<div class="a">' + a + '</div></button>';
     }).join('');
@@ -331,12 +341,12 @@
     h += sec('Active Weather Alerts', '', '<a href="https://www.weather.gov/' + esc((L.office || '').toLowerCase()) + '" target="_blank" rel="noopener">National Weather Service</a>', ab + '<div class="fe-muted" style="margin-top:8px">Official alerts from the National Weather Service. <a href="' + L.forecastUrl + '" target="_blank" rel="noopener">Full details on weather.gov</a></div>');
 
     // Current + radar loop
-    var n = L.now;
-    var curBody = n ? '<div class="fe-cur"><div class="big">' + r(n.temperature_2m) + '°F</div><div><b>' + esc(WMO[n.weather_code] || '') + '</b><div class="fe-muted">' + fmtTime(new Date(), {weekday: 'short', hour: 'numeric', minute: '2-digit'}) + ' CT</div></div></div>' +
-      '<div class="fe-stats"><div>Wind<b>' + compass(n.wind_direction_10m) + ' ' + r(n.wind_speed_10m) + ' mph</b></div><div>Gusts<b>' + r(n.wind_gusts_10m) + ' mph</b></div><div>Humidity<b>' + r(n.relative_humidity_2m) + '%</b></div><div>Barometer<b>' + (n.pressure_msl ? (n.pressure_msl * 0.02953).toFixed(2) + ' in' : '--') + '</b></div></div>'
+    var n = L.cur;
+    var curBody = n ? '<div class="fe-cur"><div class="big">' + r(n.temp) + '°F</div><div><b>' + esc(n.text) + '</b><div class="fe-muted">Observed ' + fmtTime(n.time || new Date(), {weekday: 'short', hour: 'numeric', minute: '2-digit'}) + ' CT</div></div></div>' +
+      '<div class="fe-stats"><div>Wind<b>' + compass(n.wdir) + ' ' + r(n.wspd) + ' mph</b></div><div>Gusts<b>' + (n.gust ? r(n.gust) + ' mph' : '--') + '</b></div><div>Humidity<b>' + r(n.rh) + '%</b></div><div>Barometer<b>' + (n.pres ? n.pres.toFixed(2) + ' in' : '--') + '</b></div></div>'
       : '<div class="fe-muted">Current conditions unavailable.</div>';
     h += '<div class="fe-two" style="margin-bottom:20px">' +
-      sec(L.name + ' Weather', 'Coords: ' + L.lat + '°N, ' + Math.abs(L.lon) + '°W · Source: Open-Meteo', 'Current Conditions', curBody) +
+      sec(L.name + ' Weather', 'Coords: ' + L.lat + '°N, ' + Math.abs(L.lon) + '°W · Source: ' + esc(n ? n.src : 'Open-Meteo / NWS'), 'Current Conditions', curBody) +
       sec('Regional Composite Radar', '', 'NOAA NEXRAD Loop', '<img class="fe-radar" alt="Regional weather radar loop" src="https://radar.weather.gov/ridge/standard/' + L.radar + '_loop.gif?' + Math.floor(Date.now() / 300000) + '">') + '</div>';
 
     // 7-day
