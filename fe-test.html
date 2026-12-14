@@ -131,7 +131,7 @@
   var WINDY_LAYERS = [['radar', 'Radar'], ['wind', 'Wind'], ['gust', 'Wind Gusts'], ['temp', 'Temperature'], ['rain', 'Rain & Thunder'], ['clouds', 'Clouds'], ['rainAccu', 'Rain Totals'], ['snowAccu', 'New Snow'], ['wetbulbtemp', 'Wet Bulb']];
   var root = document.getElementById('bwofe');
   var $ = function (id) { return document.getElementById(id); };
-  var cur = 'radar';
+  var cur = 'faith';
   try { var saved = localStorage.getItem('bwofe-tab'); if (saved) cur = saved; } catch (e) {}
 
   // ---------- helpers ----------
@@ -316,7 +316,7 @@
   }
 
   function windyUrl(lat, lon, zoom, layer, marker) {
-    return 'https://embed.windy.com/embed2.html?lat=' + lat + '&lon=' + lon + '&detailLat=' + lat + '&detailLon=' + lon + '&zoom=' + zoom + '&level=surface&overlay=' + layer + '&product=ecmwf&menu=&message=true&marker=' + (marker ? 'true' : '') + '&calendar=now&pressure=&type=map&location=coordinates&detail=&metricWind=mph&metricTemp=%C2%B0F&radarRange=-1';
+    return 'about:blank?lat=' + lat + '&lon=' + lon + '&detailLat=' + lat + '&detailLon=' + lon + '&zoom=' + zoom + '&level=surface&overlay=' + layer + '&product=ecmwf&menu=&message=true&marker=' + (marker ? 'true' : '') + '&calendar=now&pressure=&type=map&location=coordinates&detail=&metricWind=mph&metricTemp=%C2%B0F&radarRange=-1';
   }
 
   function renderLoc(L) {
