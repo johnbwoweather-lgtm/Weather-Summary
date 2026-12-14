@@ -1,0 +1,586 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Faith-Elizita Weather Advisor</title></head><body style="margin:0;padding:16px;background:#fff">
+<!-- Blue Water Outlook: Faith-Elizita Weather Advisor. Paste this whole file into one WordPress "Custom HTML" block. -->
+<div id="bwofe">
+  <div class="fe-top">
+    <div class="fe-brand">
+      <div class="fe-rev">Rev: 12142026</div>
+      <div class="fe-clock" id="fe-clock">--</div>
+      <img class="fe-banner" src="https://bwoweather.com/wp-content/uploads/2026/11/Screenshot-2026-11-19-184331.png" alt="Faith-Elizita Weather Advisor">
+    </div>
+    <div class="fe-card fe-posts">
+      <div class="fe-row"><h2>Recent BWO Posts</h2><a href="https://us4.campaign-archive.com/home/?u=2a80a542f589801d229f93d87&amp;id=1c490b2ba7" target="_blank" rel="noopener">All posts ›</a></div>
+      <ul id="fe-posts"><li class="fe-muted">Loading…</li></ul>
+    </div>
+  </div>
+
+  <div class="fe-card">
+    <div class="fe-row"><h2>Active Weather Hazards</h2><button class="fe-hide" data-target="fe-hazards" aria-expanded="true">Hide ▲</button></div>
+    <div class="fe-grid2" id="fe-hazards"></div>
+    <div class="fe-sep"></div>
+    <div class="fe-row"><h2>Active Forecast Flags</h2><button class="fe-hide" data-target="fe-flagwrap" aria-expanded="true">Hide ▲</button></div>
+    <div id="fe-flagwrap"><div class="fe-small">NWS forecast, next 7 days</div><div class="fe-grid2" id="fe-flags"></div></div>
+  </div>
+
+  <h2 class="fe-h">Detailed Forecasts</h2>
+  <div class="fe-tabs" id="fe-tabs" role="tablist"></div>
+  <div id="fe-panel"></div>
+</div>
+
+<style>
+#bwofe{--ink:#1b2a3a;--muted:#5d6b7a;--line:#dfe5ec;--blue:#0b5c86;--blue2:#0f75a8;--red:#c62828;font-family:"Open Sans",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);max-width:1100px;margin:0 auto;font-size:15px;line-height:1.5}
+#bwofe *{box-sizing:border-box}
+#bwofe h2{font-size:19px;font-weight:700;margin:0;padding:0;color:var(--ink);line-height:1.3}
+#bwofe h3{font-size:15px;font-weight:700;margin:0 0 6px;padding:0;color:var(--ink)}
+#bwofe a{color:#1a73c9;text-decoration:none}
+#bwofe a:hover{text-decoration:underline}
+#bwofe button{font-family:inherit}
+#bwofe .fe-top{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:22px;align-items:start}
+#bwofe .fe-rev{color:var(--muted);font-size:14px}
+#bwofe .fe-clock{text-align:center;font-weight:700;font-size:17px;margin:6px 0 10px}
+#bwofe .fe-banner{display:block;max-width:100%;height:auto;margin:0 auto}
+#bwofe .fe-card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:22px}
+#bwofe .fe-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+#bwofe .fe-posts ul{margin:0;padding-left:20px}
+#bwofe .fe-posts li{margin:4px 0;font-size:14px}
+#bwofe .fe-muted,#bwofe .fe-small{color:var(--muted);font-size:13px}
+#bwofe .fe-small{margin-bottom:8px}
+#bwofe .fe-hide{background:#f4f6f8;border:1px solid #cfd6de;border-radius:6px;padding:6px 12px;font-size:13px;font-weight:600;cursor:pointer;color:var(--ink)}
+#bwofe .fe-sep{border-top:1px solid var(--line);margin:16px 0}
+#bwofe .fe-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#bwofe .fe-hz{border:1px solid;border-left-width:4px;border-radius:6px;padding:10px 12px;cursor:pointer;text-align:left;background:#fff;width:100%;color:var(--ink);font-size:13px}
+#bwofe .fe-hz.ok{background:#e8f6ee;border-color:#bfe3cd;border-left-color:#1e8a4c}
+#bwofe .fe-hz.warn{background:#fdecec;border-color:#f3b8b8;border-left-color:#d32f2f}
+#bwofe .fe-hz.watch{background:#fff3e6;border-color:#f6cfa0;border-left-color:#e07b00}
+#bwofe .fe-hz.adv{background:#fffbe6;border-color:#f0e0a0;border-left-color:#c9a400}
+#bwofe .fe-hz .nm{font-weight:700;text-transform:uppercase;font-size:12px;letter-spacing:.02em;display:flex;justify-content:space-between}
+#bwofe .fe-hz .nm span{font-weight:400;text-transform:none;color:var(--red)}
+#bwofe .fe-hz .t{font-size:20px;font-weight:700;margin-top:4px}
+#bwofe .fe-hz .s{color:var(--muted);font-size:12px}
+#bwofe .fe-hz .a{border-top:1px solid rgba(0,0,0,.08);margin-top:8px;padding-top:8px;font-size:14px}
+#bwofe .fe-hz.ok .a{color:#1e7a44}
+#bwofe .fe-hz.warn .a{color:var(--red);font-weight:600}
+#bwofe .fe-hz.watch .a{color:#b35f00;font-weight:600}
+#bwofe .fe-hz.adv .a{color:#8a7000;font-weight:600}
+#bwofe .fe-fl{background:#f1f3f5;border:1px solid #d9dee4;border-left:4px solid #9aa5b1;border-radius:6px;padding:10px 12px;font-size:13px}
+#bwofe .fe-fl.on{background:#fff6e5;border-left-color:#e08a00}
+#bwofe .fe-fl .nm{font-weight:700;text-transform:uppercase;font-size:12px;margin-bottom:4px}
+#bwofe .fe-fl ul{margin:0;padding-left:18px}
+#bwofe .fe-h{margin:6px 0 10px !important}
+#bwofe .fe-tabs{display:flex;gap:8px;background:#e4f3fb;border:1px solid #bfe1f2;border-radius:8px;padding:8px;margin-bottom:18px;flex-wrap:wrap}
+#bwofe .fe-tabs button{flex:1;min-width:110px;background:#fff;border:1px solid #9fd0ea;color:var(--blue);font-weight:700;font-size:15px;padding:9px 12px;border-radius:6px;cursor:pointer}
+#bwofe .fe-tabs button[aria-selected="true"]{background:var(--blue);border-color:var(--blue);color:#fff}
+#bwofe .fe-sec{background:#fff;border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-bottom:20px}
+#bwofe .fe-sech{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:14px}
+#bwofe .fe-sech p{margin:2px 0 0;color:var(--muted);font-size:13px;padding:0}
+#bwofe .fe-src{color:var(--blue2);font-weight:600;font-size:13px}
+#bwofe .fe-upd{color:var(--muted);font-size:12px}
+#bwofe .fe-two{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+#bwofe .fe-two>.fe-sec{margin-bottom:0}
+#bwofe .fe-alert{border-left:4px solid var(--red);background:#fdeeee;border-radius:6px;padding:12px 14px;margin-bottom:10px}
+#bwofe .fe-alert.watch{border-left-color:#e07b00;background:#fff3e6}
+#bwofe .fe-alert.adv{border-left-color:#c9a400;background:#fffbe6}
+#bwofe .fe-alert b{display:block;color:var(--red);font-size:16px}
+#bwofe .fe-alert.watch b{color:#b35f00}
+#bwofe .fe-alert.adv b{color:#8a7000}
+#bwofe .fe-alert details{margin-top:6px;font-size:13px}
+#bwofe .fe-alert pre{white-space:pre-wrap;font-family:inherit;font-size:13px;margin:6px 0 0}
+#bwofe .fe-none{background:#e8f6ee;border-left:4px solid #1e8a4c;border-radius:6px;padding:12px 14px;color:#1e7a44;font-weight:600}
+#bwofe .fe-cur{display:flex;align-items:center;gap:16px;margin-bottom:12px}
+#bwofe .fe-cur .big{font-size:44px;font-weight:700;line-height:1}
+#bwofe .fe-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#bwofe .fe-stats div{background:#f5f7f9;border-radius:6px;padding:8px 10px;font-size:13px;color:var(--muted)}
+#bwofe .fe-stats b{display:block;color:var(--ink);font-size:16px}
+#bwofe .fe-radar{width:100%;height:auto;border-radius:6px;display:block}
+#bwofe .fe-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+#bwofe .fe-day{border:1px solid var(--line);border-radius:8px;padding:10px 6px;text-align:center;font-size:12px}
+#bwofe .fe-day .d{font-weight:700;font-size:13px;min-height:2.6em}
+#bwofe .fe-day img{width:56px;height:56px;border-radius:6px;margin:4px auto;display:block}
+#bwofe .fe-day .hi{font-size:18px;font-weight:700;color:#c0392b}
+#bwofe .fe-day .lo{font-size:13px;color:#1f6fb2;font-weight:600}
+#bwofe .fe-day .c{color:var(--muted);margin-top:4px}
+#bwofe .fe-btn{background:var(--blue);color:#fff;border:0;border-radius:6px;padding:7px 12px;font-weight:600;font-size:13px;cursor:pointer}
+#bwofe .fe-chartlbl{font-weight:700;font-size:14px;margin:14px 0 4px}
+#bwofe svg{display:block;width:100%;height:auto;overflow:visible}
+#bwofe svg text{font-family:inherit}
+#bwofe .fe-text div{padding:8px 0;border-bottom:1px solid #eef1f4;font-size:14px}
+#bwofe .fe-text b{color:var(--blue)}
+#bwofe .fe-layers{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+#bwofe .fe-layers button{background:#fff;border:1px solid #9fd0ea;color:var(--blue);font-weight:600;font-size:13px;padding:6px 10px;border-radius:6px;cursor:pointer}
+#bwofe .fe-layers button[aria-pressed="true"]{background:var(--blue);color:#fff;border-color:var(--blue)}
+#bwofe iframe{width:100%;border:0;border-radius:6px;display:block}
+#bwofe table{width:100%;border-collapse:collapse;font-size:14px}
+#bwofe th,#bwofe td{padding:7px 8px;border-bottom:1px solid #eef1f4;text-align:center}
+#bwofe th{background:#f3f6f9;font-size:12px;text-transform:uppercase;color:var(--muted)}
+#bwofe td:first-child,#bwofe th:first-child{text-align:left}
+#bwofe .fe-tip{position:absolute;pointer-events:none;background:rgba(20,30,45,.92);color:#fff;font-size:12px;padding:6px 8px;border-radius:6px;white-space:nowrap;display:none;z-index:5}
+#bwofe .fe-mg{position:relative}
+@media (max-width:760px){
+  #bwofe .fe-top,#bwofe .fe-two{grid-template-columns:1fr}
+  #bwofe .fe-days{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #bwofe .fe-grid2{grid-template-columns:1fr}
+}
+</style>
+
+<script>
+(function () {
+  var TZ = 'America/Chicago';
+  var LOCS = [
+    {id: 'faith', tab: 'Faith', name: 'Carrizo Springs', lat: 28.5219, lon: -99.8606, radar: 'KDFX'},
+    {id: 'elizita', tab: 'Elizita', name: 'Hebbronville', lat: 27.3067, lon: -98.6784, radar: 'KCRP'}
+  ];
+  var WINDY_LAYERS = [['radar', 'Radar'], ['wind', 'Wind'], ['gust', 'Wind Gusts'], ['temp', 'Temperature'], ['rain', 'Rain & Thunder'], ['clouds', 'Clouds'], ['rainAccu', 'Rain Totals'], ['snowAccu', 'New Snow'], ['wetbulbtemp', 'Wet Bulb']];
+  var root = document.getElementById('bwofe');
+  var $ = function (id) { return document.getElementById(id); };
+  var cur = 'radar';
+  try { var saved = localStorage.getItem('bwofe-tab'); if (saved) cur = saved; } catch (e) {}
+
+  // ---------- helpers ----------
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); }
+  function fmtTime(d, opt) { return new Intl.DateTimeFormat('en-US', Object.assign({timeZone: TZ}, opt)).format(d); }
+  function dayKey(d) { return fmtTime(d, {year: 'numeric', month: '2-digit', day: '2-digit'}); }
+  function updated() { return 'Updated ' + fmtTime(new Date(), {hour: 'numeric', minute: '2-digit'}) + ' CT'; }
+  function cToF(c) { return c == null ? null : c * 9 / 5 + 32; }
+  function kmhToMph(k) { return k == null ? null : k * 0.621371; }
+  function r(v) { return v == null || isNaN(v) ? '--' : Math.round(v); }
+  function nws(url) {
+    return fetch(url, {headers: {Accept: 'application/geo+json'}}).then(function (res) {
+      if (!res.ok) throw new Error('NWS ' + res.status);
+      return res.json();
+    });
+  }
+  function compass(deg) { if (deg == null) return ''; return ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'][Math.round(deg / 22.5) % 16]; }
+  var WMO = {0: 'Clear', 1: 'Mostly Clear', 2: 'Partly Cloudy', 3: 'Overcast', 45: 'Fog', 48: 'Freezing Fog', 51: 'Light Drizzle', 53: 'Drizzle', 55: 'Heavy Drizzle', 56: 'Freezing Drizzle', 57: 'Freezing Drizzle', 61: 'Light Rain', 63: 'Rain', 65: 'Heavy Rain', 66: 'Freezing Rain', 67: 'Freezing Rain', 71: 'Light Snow', 73: 'Snow', 75: 'Heavy Snow', 77: 'Snow Grains', 80: 'Rain Showers', 81: 'Rain Showers', 82: 'Heavy Showers', 85: 'Snow Showers', 86: 'Snow Showers', 95: 'Thunderstorm', 96: 'Thunderstorm, Hail', 99: 'Thunderstorm, Hail'};
+  function sev(ev) { ev = (ev || '').toLowerCase(); return /warning|emergency/.test(ev) ? 'warn' : /watch/.test(ev) ? 'watch' : 'adv'; }
+  function saveBlob(blob, name) {
+    var c = window.claude;
+    if (c && c.use) {
+      c.use('downloads').then(function (d) { if (d) return d.save({filename: name, data: blob}); throw 0; }).catch(function () { anchorSave(blob, name); });
+    } else anchorSave(blob, name);
+  }
+  function anchorSave(blob, name) { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+
+  // ISO 8601 interval "2026-12-14T18:00:00+00:00/PT3H" -> [startMs, hours]
+  function parseValid(v) {
+    var p = v.split('/'), start = Date.parse(p[0]), m = /P(?:(\d+)D)?(?:T(?:(\d+)H)?)?/.exec(p[1] || 'PT1H');
+    return [start, (+(m[1] || 0)) * 24 + (+(m[2] || 0)) || 1];
+  }
+  // Expand a gridpoint series to an hourly map; 'split' divides amounts (precip) across the hours.
+  function hourly(series, split) {
+    var out = {};
+    if (!series || !series.values) return out;
+    series.values.forEach(function (v) {
+      var sv = parseValid(v.validTime), val = v.value;
+      if (val == null) return;
+      for (var h = 0; h < sv[1]; h++) out[sv[0] + h * 3600000] = split ? val / sv[1] : val;
+    });
+    return out;
+  }
+
+  // ---------- clock + posts ----------
+  function tick() { $('fe-clock').textContent = fmtTime(new Date(), {hour: '2-digit', minute: '2-digit'}) + ' | ' + fmtTime(new Date(), {month: '2-digit', day: '2-digit', year: 'numeric'}); }
+  tick(); setInterval(tick, 20000);
+
+  function loadPosts() {
+    fetch('https://us4.campaign-archive.com/feed?u=2a80a542f589801d229f93d87&id=1c490b2ba7').then(function (r) { return r.text(); }).then(function (xml) {
+      var doc = new DOMParser().parseFromString(xml, 'text/xml');
+      var items = Array.prototype.slice.call(doc.getElementsByTagName('item'), 0, 4);
+      if (!items.length) throw 0;
+      $('fe-posts').innerHTML = items.map(function (it) {
+        var t = it.getElementsByTagName('title')[0].textContent, l = it.getElementsByTagName('link')[0].textContent;
+        var pd = it.getElementsByTagName('pubDate')[0], ds = pd ? fmtTime(new Date(pd.textContent), {month: '2-digit', day: '2-digit', year: 'numeric'}) + ' - ' : '';
+        return '<li>' + esc(ds) + '<a href="' + esc(l) + '" target="_blank" rel="noopener">' + esc(t) + '</a></li>';
+      }).join('');
+    }).catch(function () {
+      $('fe-posts').innerHTML = '<li><a href="https://us4.campaign-archive.com/home/?u=2a80a542f589801d229f93d87&amp;id=1c490b2ba7" target="_blank" rel="noopener">See the latest BWO posts</a></li>';
+    });
+  }
+
+  // ---------- data loading ----------
+  function loadLoc(L) {
+    L.err = null;
+    return nws('https://api.weather.gov/points/' + L.lat + ',' + L.lon).then(function (pt) {
+      var p = pt.properties; L.office = p.gridId; L.forecastUrl = 'https://forecast.weather.gov/MapClick.php?lat=' + L.lat + '&lon=' + L.lon;
+      var jobs = [
+        nws(p.forecast).then(function (j) { L.periods = j.properties.periods; L.fcUpdated = j.properties.updateTime || j.properties.generatedAt; }).catch(function () { L.periods = null; }),
+        nws(p.forecastGridData).then(function (j) { L.grid = j.properties; }).catch(function () { L.grid = null; }),
+        nws('https://api.weather.gov/alerts/active?point=' + L.lat + ',' + L.lon).then(function (j) { L.alerts = j.features.map(function (f) { return f.properties; }); }).catch(function () { L.alerts = null; }),
+        nws(p.observationStations).then(function (j) { return loadObs(L, j.features.slice(0, 3)); }).catch(function () { L.obs = null; }),
+        fetch('https://api.open-meteo.com/v1/forecast?latitude=' + L.lat + '&longitude=' + L.lon + '&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,precipitation&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=America%2FChicago')
+          .then(function (r) { return r.json(); }).then(function (j) { L.now = j.current; }).catch(function () { L.now = null; })
+      ];
+      return Promise.all(jobs);
+    }).catch(function (e) { L.err = e; });
+  }
+
+  // Past 7 days of observations from the nearest station that has data.
+  function loadObs(L, stations) {
+    var start = new Date(Date.now() - 7 * 86400000).toISOString();
+    function attempt(i) {
+      if (i >= stations.length) { L.obs = null; return; }
+      var st = stations[i].properties;
+      return nws('https://api.weather.gov/stations/' + st.stationIdentifier + '/observations?start=' + encodeURIComponent(start) + '&limit=500').then(function (j) {
+        if (!j.features || j.features.length < 12) return attempt(i + 1);
+        L.station = st.name + ' (' + st.stationIdentifier + ')';
+        L.obs = j.features.map(function (f) { return f.properties; });
+      }).catch(function () { return attempt(i + 1); });
+    }
+    return attempt(0);
+  }
+
+  // ---------- derived values ----------
+  function dailyFromPeriods(L) {
+    var days = [], ps = L.periods || [];
+    for (var i = 0; i < ps.length && days.length < 7; i++) {
+      var p = ps[i];
+      if (p.isDaytime) {
+        var n = ps[i + 1] && !ps[i + 1].isDaytime ? ps[i + 1] : null;
+        days.push({name: p.name, key: dayKey(new Date(p.startTime)), hi: p.temperature, lo: n ? n.temperature : null, icon: p.icon, short: p.shortForecast, pop: p.probabilityOfPrecipitation && p.probabilityOfPrecipitation.value, text: p.detailedForecast});
+      } else if (i === 0) {
+        days.push({name: p.name, key: dayKey(new Date(p.startTime)), hi: null, lo: p.temperature, icon: p.icon, short: p.shortForecast, pop: p.probabilityOfPrecipitation && p.probabilityOfPrecipitation.value, text: p.detailedForecast});
+      }
+    }
+    var g = L.grid;
+    if (g) {
+      var q = hourly(g.quantitativePrecipitation, true), w = hourly(g.windSpeed), gu = hourly(g.windGust);
+      days.forEach(function (d) {
+        d.qpf = 0; d.wind = 0; d.gust = 0;
+        Object.keys(q).forEach(function (t) { if (dayKey(new Date(+t)) === d.key) d.qpf += q[t]; });
+        Object.keys(w).forEach(function (t) { if (dayKey(new Date(+t)) === d.key) d.wind = Math.max(d.wind, w[t]); });
+        Object.keys(gu).forEach(function (t) { if (dayKey(new Date(+t)) === d.key) d.gust = Math.max(d.gust, gu[t]); });
+        d.qpf = d.qpf / 25.4; d.wind = kmhToMph(d.wind); d.gust = kmhToMph(d.gust);
+      });
+    }
+    return days;
+  }
+
+  // Simple forecast flags from the NWS 7-day forecast.
+  function flags(L) {
+    var out = [];
+    (L.periods || []).forEach(function (p) {
+      var t = (p.detailedForecast + ' ' + p.shortForecast).toLowerCase(), when = p.name;
+      if (!p.isDaytime && p.temperature <= 28) out.push('Hard freeze (' + p.temperature + '°F) – ' + when);
+      else if (!p.isDaytime && p.temperature <= 32) out.push('Freeze (' + p.temperature + '°F) – ' + when);
+      if (p.isDaytime && p.temperature >= 100) out.push('Heat (' + p.temperature + '°F) – ' + when);
+      var gm = /gusts? as high as (\d+)/.exec(t), wm = /wind \d+ to (\d+) mph|wind around (\d+) mph/.exec(t);
+      var gust = gm ? +gm[1] : 0, wind = wm ? +(wm[1] || wm[2]) : 0;
+      if (gust >= 40 || wind >= 25) out.push('Strong wind' + (gust ? ' (gusts ' + gust + ' mph)' : '') + ' – ' + when);
+      if (/thunderstorm/.test(t) && p.probabilityOfPrecipitation && p.probabilityOfPrecipitation.value >= 30) out.push('Thunderstorms – ' + when);
+      if (/snow|sleet|freezing rain|freezing drizzle/.test(t)) out.push('Winter precipitation – ' + when);
+    });
+    var days = dailyFromPeriods(L);
+    days.forEach(function (d) { if (d.qpf >= 1) out.push('Heavy rain (' + d.qpf.toFixed(2) + '") – ' + d.name); });
+    return out;
+  }
+
+  // ---------- top summaries ----------
+  function renderSummaries() {
+    $('fe-hazards').innerHTML = LOCS.map(function (L) {
+      var al = L.alerts || [], cls = 'ok';
+      if (al.length) { cls = al.some(function (a) { return sev(a.event) === 'warn'; }) ? 'warn' : al.some(function (a) { return sev(a.event) === 'watch'; }) ? 'watch' : 'adv'; }
+      var n = L.now, cond = n ? '<div class="t">' + r(n.temperature_2m) + '°F</div><div class="s">' + esc(WMO[n.weather_code] || '') + '</div><div class="s">Wind ' + compass(n.wind_direction_10m) + ' ' + r(n.wind_speed_10m) + ' mph' + (n.wind_gusts_10m >= n.wind_speed_10m + 8 ? ', gusts ' + r(n.wind_gusts_10m) : '') + '</div>' : '<div class="s">Current conditions unavailable</div>';
+      var a = al.length ? al.map(function (x) { return '⚠ ' + esc(x.event); }).filter(function (v, i, s) { return s.indexOf(v) === i; }).join('<br>') : (L.alerts ? '✓ None' : 'Alerts unavailable');
+      return '<button class="fe-hz ' + cls + '" data-go="' + L.id + '"><div class="nm">' + esc(L.name) + (al.length ? '<span>Details ›</span>' : '') + '</div>' + cond + '<div class="a">' + a + '</div></button>';
+    }).join('');
+    Array.prototype.forEach.call($('fe-hazards').querySelectorAll('[data-go]'), function (b) { b.onclick = function () { show(b.getAttribute('data-go')); $('fe-tabs').scrollIntoView({behavior: 'smooth'}); }; });
+    $('fe-flags').innerHTML = LOCS.map(function (L) {
+      if (!L.periods) return '<div class="fe-fl"><div class="nm">' + esc(L.name) + '</div>Forecast unavailable</div>';
+      var f = flags(L);
+      return '<div class="fe-fl' + (f.length ? ' on' : '') + '"><div class="nm">' + esc(L.name) + '</div>' + (f.length ? '<ul><li>' + f.map(esc).join('</li><li>') + '</li></ul>' : '✓ None') + '</div>';
+    }).join('');
+  }
+
+  // ---------- tabs ----------
+  var TABS = [{id: 'radar', tab: 'Radar'}].concat(LOCS);
+  $('fe-tabs').innerHTML = TABS.map(function (t) { return '<button role="tab" data-t="' + t.id + '">' + esc(t.tab) + '</button>'; }).join('');
+  Array.prototype.forEach.call($('fe-tabs').querySelectorAll('button'), function (b) { b.onclick = function () { show(b.getAttribute('data-t')); }; });
+
+  function show(id) {
+    if (!TABS.some(function (t) { return t.id === id; })) id = 'radar';
+    cur = id;
+    try { localStorage.setItem('bwofe-tab', id); } catch (e) {}
+    Array.prototype.forEach.call($('fe-tabs').querySelectorAll('button'), function (b) { b.setAttribute('aria-selected', b.getAttribute('data-t') === id ? 'true' : 'false'); });
+    var P = $('fe-panel');
+    if (id === 'radar') {
+      P.innerHTML = sec('National Weather Radar', '', '<a href="https://www.windy.com/-Weather-radar-radar?radar,38.97,-95.645,5" target="_blank" rel="noopener">Live Radar Feed</a>',
+        '<iframe title="National weather radar" height="560" loading="lazy" src="' + windyUrl(38.97, -95.645, 5, 'radar', false) + '"></iframe>');
+      return;
+    }
+    var L = LOCS.filter(function (x) { return x.id === id; })[0];
+    if (!L.periods && !L.err && !L.loaded) { P.innerHTML = '<div class="fe-sec fe-muted">Loading ' + esc(L.name) + ' forecast…</div>'; return; }
+    P.innerHTML = renderLoc(L);
+    wireLoc(L);
+  }
+
+  function sec(title, sub, right, body) {
+    return '<div class="fe-sec"><div class="fe-sech"><div><h2>' + esc(title) + '</h2>' + (sub ? '<p>' + sub + '</p>' : '') + '<div class="fe-upd">' + updated() + '</div></div><div class="fe-src">' + right + '</div></div>' + body + '</div>';
+  }
+
+  function windyUrl(lat, lon, zoom, layer, marker) {
+    return 'https://embed.windy.com/embed2.html?lat=' + lat + '&lon=' + lon + '&detailLat=' + lat + '&detailLon=' + lon + '&zoom=' + zoom + '&level=surface&overlay=' + layer + '&product=ecmwf&menu=&message=true&marker=' + (marker ? 'true' : '') + '&calendar=now&pressure=&type=map&location=coordinates&detail=&metricWind=mph&metricTemp=%C2%B0F&radarRange=-1';
+  }
+
+  function renderLoc(L) {
+    var h = '';
+    // Alerts
+    var al = L.alerts;
+    var ab = al == null ? '<div class="fe-muted">Alerts are unavailable right now.</div>' : !al.length ? '<div class="fe-none">✓ No active NWS alerts for ' + esc(L.name) + '.</div>' :
+      al.map(function (a) {
+        return '<div class="fe-alert ' + (sev(a.event) === 'warn' ? '' : sev(a.event)) + '"><b>' + esc(a.event) + '</b><div>' + esc(a.headline || '') + '</div><div class="fe-muted">Until ' + esc(a.ends || a.expires ? fmtTime(new Date(a.ends || a.expires), {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) + ' CT' : 'further notice') + ' · ' + esc(a.senderName || '') + '</div>' +
+          '<details><summary>Full text</summary><pre>' + esc((a.description || '') + (a.instruction ? '\n\n' + a.instruction : '')) + '</pre></details></div>';
+      }).join('');
+    h += sec('Active Weather Alerts', '', '<a href="https://www.weather.gov/' + esc((L.office || '').toLowerCase()) + '" target="_blank" rel="noopener">National Weather Service</a>', ab + '<div class="fe-muted" style="margin-top:8px">Official alerts from the National Weather Service. <a href="' + L.forecastUrl + '" target="_blank" rel="noopener">Full details on weather.gov</a></div>');
+
+    // Current + radar loop
+    var n = L.now;
+    var curBody = n ? '<div class="fe-cur"><div class="big">' + r(n.temperature_2m) + '°F</div><div><b>' + esc(WMO[n.weather_code] || '') + '</b><div class="fe-muted">' + fmtTime(new Date(), {weekday: 'short', hour: 'numeric', minute: '2-digit'}) + ' CT</div></div></div>' +
+      '<div class="fe-stats"><div>Wind<b>' + compass(n.wind_direction_10m) + ' ' + r(n.wind_speed_10m) + ' mph</b></div><div>Gusts<b>' + r(n.wind_gusts_10m) + ' mph</b></div><div>Humidity<b>' + r(n.relative_humidity_2m) + '%</b></div><div>Barometer<b>' + (n.pressure_msl ? (n.pressure_msl * 0.02953).toFixed(2) + ' in' : '--') + '</b></div></div>'
+      : '<div class="fe-muted">Current conditions unavailable.</div>';
+    h += '<div class="fe-two" style="margin-bottom:20px">' +
+      sec(L.name + ' Weather', 'Coords: ' + L.lat + '°N, ' + Math.abs(L.lon) + '°W · Source: Open-Meteo', 'Current Conditions', curBody) +
+      sec('Regional Composite Radar', '', 'NOAA NEXRAD Loop', '<img class="fe-radar" alt="Regional weather radar loop" src="https://radar.weather.gov/ridge/standard/' + L.radar + '_loop.gif?' + Math.floor(Date.now() / 300000) + '">') + '</div>';
+
+    // 7-day
+    var days = dailyFromPeriods(L);
+    var dayHtml = days.length ? '<div class="fe-days">' + days.map(function (d) {
+      return '<div class="fe-day"><div class="d">' + esc(d.name) + '</div><img alt="' + esc(d.short) + '" src="' + esc(d.icon) + '"><div class="hi">' + (d.hi == null ? '&nbsp;' : d.hi + '°F') + '</div><div class="lo">' + (d.lo == null ? '' : 'Low ' + d.lo + '°F') + '</div><div class="c">' + esc(d.short) + ' · ' + (d.pop || 0) + '% precip</div></div>';
+    }).join('') + '</div>' : '<div class="fe-muted">Forecast unavailable.</div>';
+    h += sec('7-Day Forecast', 'Source: NWS ' + esc(L.office || '') + ' office · near ' + esc(L.name) + ', TX',
+      '<button class="fe-btn" id="fe-save7">🖼 Save as Image</button> <a href="' + L.forecastUrl + '" target="_blank" rel="noopener" style="margin-left:8px">Full forecast on weather.gov ›</a>', dayHtml);
+
+    // Daily charts
+    if (days.length && L.grid) {
+      h += sec('Daily Temperatures, Precipitation and Wind', 'Daily highs and lows, rain totals, and peak wind and gusts', 'NWS Forecast',
+        '<div class="fe-chartlbl">Daily High and Low Temperatures (°F)</div>' + tempChart(days) +
+        '<div class="fe-chartlbl">Precipitation (in)</div>' + barChart(days.map(function (d) { return d.qpf; }), days, '#2b7bd0', function (v) { return v.toFixed(2) + '"'; }, 0.1) +
+        '<div class="fe-chartlbl">Wind and Wind Gusts (mph)</div>' + windChart(days) +
+        '<p class="fe-muted" style="margin-top:10px">Source: National Weather Service. Rain bars are total liquid precipitation. Wind is the highest sustained speed and gust forecast each day.</p>');
+    }
+
+    // Text forecast
+    if (L.periods) h += sec('Detailed Forecast', '', 'NWS Text Forecast', '<div class="fe-text">' + L.periods.map(function (p) { return '<div><b>' + esc(p.name) + ':</b> ' + esc(p.detailedForecast) + '</div>'; }).join('') + '</div>');
+
+    // Windy map
+    h += sec(L.name + ' Weather Information', 'Map centered on ' + esc(L.name) + ' (' + L.lat + ', ' + L.lon + ')', '<a href="https://www.windy.com/?radar,' + L.lat + ',' + L.lon + ',9" target="_blank" rel="noopener">Open full map on Windy.com ›</a>',
+      '<div class="fe-layers" id="fe-layers">' + WINDY_LAYERS.map(function (w, i) { return '<button data-l="' + w[0] + '" aria-pressed="' + (i === 0) + '">' + w[1] + '</button>'; }).join('') +
+      '<a class="fe-layers-cam" href="https://www.windy.com/-Webcams/webcams?' + L.lat + ',' + L.lon + ',9" target="_blank" rel="noopener" style="align-self:center;margin-left:6px;font-weight:600;font-size:13px">Web Cams ›</a></div>' +
+      '<iframe id="fe-windy" title="' + esc(L.name) + ' weather map" height="480" loading="lazy" src="' + windyUrl(L.lat, L.lon, 9, 'radar', true) + '"></iframe>' +
+      '<div class="fe-muted" style="margin-top:6px">Map not showing? <a href="https://www.windy.com/?radar,' + L.lat + ',' + L.lon + ',9" target="_blank" rel="noopener">Open this map on Windy.com</a> · Map provided by windy.com</div>');
+
+    // Meteogram
+    if (L.grid) h += sec(L.name + ' 3-Day Meteogram', 'Hourly NWS gridpoint forecast for the next three days', 'NWS Gridpoint Data', '<div class="fe-muted" style="margin-bottom:6px">Hover over or tap the chart for hourly values.</div><div class="fe-mg" id="fe-mg">' + meteogram(L) + '<div class="fe-tip" id="fe-tip"></div></div>');
+
+    // Past 7 days observed
+    h += sec(L.name + ' Past 7 Days Observed Weather', L.station ? 'Station: ' + esc(L.station) : '', 'NWS Observations', pastTable(L));
+    return h;
+  }
+
+  function wireLoc(L) {
+    var lay = $('fe-layers');
+    if (lay) Array.prototype.forEach.call(lay.querySelectorAll('button'), function (b) {
+      b.onclick = function () {
+        Array.prototype.forEach.call(lay.querySelectorAll('button'), function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+        $('fe-windy').src = windyUrl(L.lat, L.lon, 9, b.getAttribute('data-l'), true);
+      };
+    });
+    var s7 = $('fe-save7');
+    if (s7) s7.onclick = function () { save7(L); };
+    var mg = $('fe-mg');
+    if (mg) wireMeteogram(L, mg);
+  }
+
+  // ---------- charts (SVG) ----------
+  var CW = 900, PADL = 44, PADR = 12;
+  function xs(n, i) { return PADL + (CW - PADL - PADR) * (i + 0.5) / n; }
+  function tempChart(days) {
+    var vals = []; days.forEach(function (d) { if (d.hi != null) vals.push(d.hi); if (d.lo != null) vals.push(d.lo); });
+    var lo = Math.floor((Math.min.apply(null, vals) - 5) / 10) * 10, hi = Math.ceil((Math.max.apply(null, vals) + 5) / 10) * 10, H = 220, top = 14, bot = 190;
+    var y = function (v) { return bot - (v - lo) / (hi - lo) * (bot - top); }, s = '<svg viewBox="0 0 ' + CW + ' ' + H + '" role="img" aria-label="Daily high and low temperatures">';
+    for (var g = lo; g <= hi; g += 10) s += '<line x1="' + PADL + '" x2="' + (CW - PADR) + '" y1="' + y(g) + '" y2="' + y(g) + '" stroke="#e6ebf0"/><text x="' + (PADL - 6) + '" y="' + (y(g) + 4) + '" font-size="11" fill="#6b7785" text-anchor="end">' + g + '°</text>';
+    if (32 > lo && 32 < hi) s += '<line x1="' + PADL + '" x2="' + (CW - PADR) + '" y1="' + y(32) + '" y2="' + y(32) + '" stroke="#4a90d9" stroke-dasharray="5 4"/><text x="' + (CW - PADR) + '" y="' + (y(32) - 4) + '" font-size="11" fill="#4a90d9" text-anchor="end">32°F</text>';
+    ['hi', 'lo'].forEach(function (k) {
+      var col = k === 'hi' ? '#d9482b' : '#2b7bd0', pts = [];
+      days.forEach(function (d, i) { if (d[k] != null) pts.push([xs(days.length, i), y(d[k]), d[k]]); });
+      s += '<polyline fill="none" stroke="' + col + '" stroke-width="2.5" points="' + pts.map(function (p) { return p[0] + ',' + p[1]; }).join(' ') + '"/>';
+      pts.forEach(function (p) { s += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="4" fill="' + col + '"/><text x="' + p[0] + '" y="' + (p[1] + (k === 'hi' ? -9 : 17)) + '" font-size="12" font-weight="700" fill="' + col + '" text-anchor="middle">' + p[2] + '°</text>'; });
+    });
+    days.forEach(function (d, i) { s += '<text x="' + xs(days.length, i) + '" y="' + (H - 6) + '" font-size="12" fill="#3b4856" text-anchor="middle">' + esc(short(d.name, i)) + '</text>'; });
+    return s + '</svg>';
+  }
+  function short(name, i) { return i === 0 ? 'Today' : name.slice(0, 3); }
+  function barChart(vals, days, col, fmt, minMax) {
+    var mx = Math.max(minMax, Math.max.apply(null, vals)) * 1.15, H = 150, top = 16, bot = 124, n = vals.length, bw = (CW - PADL - PADR) / n * 0.5;
+    var y = function (v) { return bot - v / mx * (bot - top); }, s = '<svg viewBox="0 0 ' + CW + ' ' + H + '" role="img" aria-label="Daily forecast precipitation">';
+    s += '<line x1="' + PADL + '" x2="' + (CW - PADR) + '" y1="' + bot + '" y2="' + bot + '" stroke="#9aa5b1"/>';
+    vals.forEach(function (v, i) {
+      var x = xs(n, i);
+      if (v > 0.004) s += '<rect x="' + (x - bw / 2) + '" y="' + y(v) + '" width="' + bw + '" height="' + (bot - y(v)) + '" fill="' + col + '" rx="2"/>';
+      s += '<text x="' + x + '" y="' + (y(v) - 5) + '" font-size="11" fill="#3b4856" text-anchor="middle">' + fmt(v) + '</text><text x="' + x + '" y="' + (H - 6) + '" font-size="12" fill="#3b4856" text-anchor="middle">' + esc(short(days[i].name, i)) + '</text>';
+    });
+    return s + '</svg>';
+  }
+  function windChart(days) {
+    var mx = Math.max(20, Math.max.apply(null, days.map(function (d) { return d.gust || 0; }))) * 1.15, H = 170, top = 16, bot = 144, n = days.length, bw = (CW - PADL - PADR) / n * 0.28;
+    var y = function (v) { return bot - v / mx * (bot - top); }, s = '<svg viewBox="0 0 ' + CW + ' ' + H + '" role="img" aria-label="Daily peak wind and gusts">';
+    for (var g = 0; g <= mx; g += 10) s += '<line x1="' + PADL + '" x2="' + (CW - PADR) + '" y1="' + y(g) + '" y2="' + y(g) + '" stroke="#e6ebf0"/><text x="' + (PADL - 6) + '" y="' + (y(g) + 4) + '" font-size="11" fill="#6b7785" text-anchor="end">' + g + '</text>';
+    days.forEach(function (d, i) {
+      var x = xs(n, i);
+      [[d.wind, '#5aa0e0', -bw / 2 - 2], [d.gust, '#0b5c86', bw / 2 + 2]].forEach(function (b) {
+        var v = b[0] || 0;
+        s += '<rect x="' + (x + b[2] - bw / 2) + '" y="' + y(v) + '" width="' + bw + '" height="' + (bot - y(v)) + '" fill="' + b[1] + '" rx="2"/><text x="' + (x + b[2]) + '" y="' + (y(v) - 4) + '" font-size="11" fill="#3b4856" text-anchor="middle">' + r(v) + '</text>';
+      });
+      s += '<text x="' + x + '" y="' + (H - 6) + '" font-size="12" fill="#3b4856" text-anchor="middle">' + esc(short(d.name, i)) + '</text>';
+    });
+    s += '<rect x="' + (CW - 190) + '" y="0" width="10" height="10" fill="#5aa0e0"/><text x="' + (CW - 176) + '" y="9" font-size="11" fill="#3b4856">Peak wind</text><rect x="' + (CW - 100) + '" y="0" width="10" height="10" fill="#0b5c86"/><text x="' + (CW - 86) + '" y="9" font-size="11" fill="#3b4856">Peak gust</text>';
+    return s + '</svg>';
+  }
+
+  // 72-hour meteogram from gridpoint data
+  function mgData(L) {
+    var g = L.grid, now = Math.floor(Date.now() / 3600000) * 3600000, hrs = [];
+    var T = hourly(g.temperature), D = hourly(g.dewpoint), Q = hourly(g.quantitativePrecipitation, true), P = hourly(g.probabilityOfPrecipitation), W = hourly(g.windSpeed), G = hourly(g.windGust), S = hourly(g.skyCover);
+    for (var h = 0; h < 72; h++) {
+      var t = now + h * 3600000;
+      hrs.push({t: t, temp: cToF(T[t]), dew: cToF(D[t]), qpf: Q[t] == null ? 0 : Q[t] / 25.4, pop: P[t], wind: kmhToMph(W[t]), gust: kmhToMph(G[t]), sky: S[t]});
+    }
+    return hrs;
+  }
+  function meteogram(L) {
+    var hrs = mgData(L); L.mg = hrs;
+    var W = CW, x = function (i) { return PADL + (W - PADL - PADR) * i / 71; };
+    var temps = []; hrs.forEach(function (h) { if (h.temp != null) temps.push(h.temp); if (h.dew != null) temps.push(h.dew); });
+    if (!temps.length) return '<div class="fe-muted">Hourly data unavailable.</div>';
+    var tlo = Math.floor((Math.min.apply(null, temps) - 3) / 10) * 10, thi = Math.ceil((Math.max.apply(null, temps) + 3) / 10) * 10;
+    var qmx = Math.max(0.06, Math.max.apply(null, hrs.map(function (h) { return h.qpf; })) * 1.2);
+    var wmx = Math.max(20, Math.max.apply(null, hrs.map(function (h) { return h.gust || h.wind || 0; })) * 1.15);
+    var panels = [[10, 150], [180, 280], [310, 410], [440, 500]], s = '<svg id="fe-mgsvg" viewBox="0 0 ' + W + ' 560" role="img" aria-label="3-day meteogram">';
+    function line(vals, p, lo, hi, col, dash) {
+      var pts = []; vals.forEach(function (v, i) { if (v != null) pts.push(x(i) + ',' + (p[1] - (v - lo) / (hi - lo) * (p[1] - p[0]))); });
+      return '<polyline fill="none" stroke="' + col + '" stroke-width="2"' + (dash ? ' stroke-dasharray="5 4"' : '') + ' points="' + pts.join(' ') + '"/>';
+    }
+    function grid(p, lo, hi, step, unit, title) {
+      var o = '<text x="' + PADL + '" y="' + (p[0] - 2) + '" font-size="12" font-weight="700" fill="#1b2a3a">' + title + '</text>';
+      for (var v = lo; v <= hi + 1e-9; v += step) { var yy = p[1] - (v - lo) / (hi - lo) * (p[1] - p[0]); o += '<line x1="' + PADL + '" x2="' + (W - PADR) + '" y1="' + yy + '" y2="' + yy + '" stroke="#eef1f4"/><text x="' + (PADL - 5) + '" y="' + (yy + 4) + '" font-size="10" fill="#6b7785" text-anchor="end">' + (+v.toFixed(2)) + unit + '</text>'; }
+      return o;
+    }
+    // midnight separators and day labels
+    hrs.forEach(function (h, i) {
+      var hr = +fmtTime(new Date(h.t), {hour: 'numeric', hour12: false}) % 24;
+      if (hr === 0) s += '<line x1="' + x(i) + '" x2="' + x(i) + '" y1="10" y2="500" stroke="#c9d3dd"/>';
+      if (hr % 6 === 0) s += '<text x="' + x(i) + '" y="518" font-size="10" fill="#6b7785" text-anchor="middle">' + (hr === 0 ? '12a' : hr === 12 ? '12p' : hr < 12 ? hr + 'a' : (hr - 12) + 'p') + '</text>';
+      if (hr === 12 || i === 0) s += '<text x="' + x(i) + '" y="536" font-size="11" font-weight="700" fill="#1b2a3a" text-anchor="middle">' + fmtTime(new Date(h.t), {weekday: 'short', month: 'short', day: 'numeric'}) + '</text>';
+    });
+    var p = panels[0];
+    s += grid(p, tlo, thi, 10, '°', 'Temperature (°F) — Temp  - - Dew point');
+    if (32 > tlo && 32 < thi) { var y32 = p[1] - (32 - tlo) / (thi - tlo) * (p[1] - p[0]); s += '<line x1="' + PADL + '" x2="' + (W - PADR) + '" y1="' + y32 + '" y2="' + y32 + '" stroke="#4a90d9" stroke-dasharray="3 3"/>'; }
+    s += line(hrs.map(function (h) { return h.temp; }), p, tlo, thi, '#d9482b') + line(hrs.map(function (h) { return h.dew; }), p, tlo, thi, '#2e9e5b', true);
+    p = panels[1];
+    s += grid(p, 0, qmx, qmx / 3, '"', 'Precipitation — bars in/hr  - - chance %');
+    hrs.forEach(function (h, i) { if (h.qpf > 0.001) { var hh = h.qpf / qmx * (p[1] - p[0]); s += '<rect x="' + (x(i) - 3) + '" y="' + (p[1] - hh) + '" width="6" height="' + hh + '" fill="#2b7bd0"/>'; } });
+    s += line(hrs.map(function (h) { return h.pop; }), p, 0, 100, '#7b5ea7', true);
+    p = panels[2];
+    s += grid(p, 0, Math.ceil(wmx / 10) * 10, 10, '', 'Wind (mph) — Wind  - - Gusts');
+    s += line(hrs.map(function (h) { return h.wind; }), p, 0, Math.ceil(wmx / 10) * 10, '#0b5c86') + line(hrs.map(function (h) { return h.gust; }), p, 0, Math.ceil(wmx / 10) * 10, '#e08a00', true);
+    p = panels[3];
+    s += grid(p, 0, 100, 50, '%', 'Cloud Cover (%)');
+    var area = hrs.map(function (h, i) { return x(i) + ',' + (p[1] - (h.sky || 0) / 100 * (p[1] - p[0])); });
+    s += '<polygon fill="#9aa9b8" fill-opacity=".45" points="' + x(0) + ',' + p[1] + ' ' + area.join(' ') + ' ' + x(71) + ',' + p[1] + '"/>';
+    s += '<line id="fe-mgcur" x1="0" x2="0" y1="10" y2="500" stroke="#1b2a3a" stroke-width="1" visibility="hidden"/>';
+    return s + '</svg>';
+  }
+  function wireMeteogram(L, box) {
+    var svg = $('fe-mgsvg'), tip = $('fe-tip'), curl = $('fe-mgcur');
+    if (!svg) return;
+    function move(ev) {
+      var rect = svg.getBoundingClientRect(), cx = (ev.touches ? ev.touches[0].clientX : ev.clientX) - rect.left;
+      var vx = cx / rect.width * CW, i = Math.round((vx - PADL) / ((CW - PADL - PADR) / 71));
+      if (i < 0 || i > 71) { tip.style.display = 'none'; curl.setAttribute('visibility', 'hidden'); return; }
+      var h = L.mg[i], px = PADL + (CW - PADL - PADR) * i / 71;
+      curl.setAttribute('x1', px); curl.setAttribute('x2', px); curl.setAttribute('visibility', 'visible');
+      tip.innerHTML = '<b>' + fmtTime(new Date(h.t), {weekday: 'short', hour: 'numeric'}) + '</b><br>Temp ' + r(h.temp) + '°F · Dew ' + r(h.dew) + '°F<br>Precip ' + h.qpf.toFixed(2) + '" · Chance ' + r(h.pop) + '%<br>Wind ' + r(h.wind) + ' · Gust ' + r(h.gust) + ' mph<br>Clouds ' + r(h.sky) + '%';
+      tip.style.display = 'block';
+      var left = px / CW * rect.width + 12; if (left > rect.width - 170) left -= 190;
+      tip.style.left = left + 'px'; tip.style.top = '20px';
+    }
+    box.addEventListener('mousemove', move);
+    box.addEventListener('touchstart', move, {passive: true});
+    box.addEventListener('mouseleave', function () { tip.style.display = 'none'; curl.setAttribute('visibility', 'hidden'); });
+  }
+
+  // Past 7 days daily summary from station observations
+  function pastTable(L) {
+    if (!L.obs || !L.obs.length) return '<div class="fe-muted">Observations unavailable right now.</div>';
+    var by = {};
+    L.obs.forEach(function (o) {
+      var d = new Date(o.timestamp), k = dayKey(d);
+      var e = by[k] || (by[k] = {d: d, hi: -999, lo: 999, p: 0, pn: 0, w: 0, g: 0});
+      var t = cToF(o.temperature && o.temperature.value);
+      if (t != null) { e.hi = Math.max(e.hi, t); e.lo = Math.min(e.lo, t); }
+      var p = o.precipitationLastHour && o.precipitationLastHour.value; if (p != null) { e.p += p; e.pn++; }
+      var w = kmhToMph(o.windSpeed && o.windSpeed.value); if (w != null) e.w = Math.max(e.w, w);
+      var g = kmhToMph(o.windGust && o.windGust.value); if (g != null) e.g = Math.max(e.g, g);
+    });
+    var keys = Object.keys(by).sort(function (a, b) { return by[b].d - by[a].d; }).slice(0, 8);
+    return '<table><thead><tr><th>Date</th><th>High</th><th>Low</th><th>Precip</th><th>Peak wind</th><th>Peak gust</th></tr></thead><tbody>' + keys.map(function (k) {
+      var e = by[k];
+      return '<tr><td>' + fmtTime(e.d, {weekday: 'short', month: 'short', day: 'numeric'}) + '</td><td>' + (e.hi > -999 ? r(e.hi) + '°F' : '--') + '</td><td>' + (e.lo < 999 ? r(e.lo) + '°F' : '--') + '</td><td>' + (e.pn ? (e.p / 25.4).toFixed(2) + '"' : '--') + '</td><td>' + (e.w ? r(e.w) + ' mph' : '--') + '</td><td>' + (e.g ? r(e.g) + ' mph' : '--') + '</td></tr>';
+    }).join('') + '</tbody></table><p class="fe-muted" style="margin-top:8px">Today is a partial day. Precipitation is the sum of hourly reports and may be missing at some stations.</p>';
+  }
+
+  // Draws the 7-day forecast to a PNG (no external icons, so it always saves).
+  function save7(L) {
+    var days = dailyFromPeriods(L), W = 1400, H = 420, c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    var x = c.getContext('2d'), f = '"Open Sans",system-ui,sans-serif';
+    x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, H);
+    x.fillStyle = '#0b5c86'; x.fillRect(0, 0, W, 70);
+    x.fillStyle = '#fff'; x.font = '700 30px ' + f; x.fillText(L.tab + ' (' + L.name + ', TX) 7-Day Forecast', 28, 46);
+    x.font = '400 16px ' + f; x.textAlign = 'right'; x.fillText('Blue Water Outlook · NWS ' + (L.office || ''), W - 28, 44); x.textAlign = 'left';
+    var cw = (W - 56) / days.length;
+    days.forEach(function (d, i) {
+      var cx = 28 + i * cw;
+      x.strokeStyle = '#dfe5ec'; x.lineWidth = 2; x.strokeRect(cx + 4, 90, cw - 8, 290);
+      x.textAlign = 'center'; var mid = cx + cw / 2;
+      x.fillStyle = '#1b2a3a'; x.font = '700 18px ' + f; x.fillText(d.name, mid, 122);
+      x.fillStyle = '#c0392b'; x.font = '700 40px ' + f; x.fillText(d.hi == null ? '' : d.hi + '°', mid, 190);
+      x.fillStyle = '#1f6fb2'; x.font = '600 20px ' + f; x.fillText(d.lo == null ? '' : 'Low ' + d.lo + '°', mid, 226);
+      x.fillStyle = '#5d6b7a'; x.font = '400 15px ' + f;
+      wrap(x, d.short, mid, 262, cw - 24, 19, 4);
+      x.fillStyle = '#0b5c86'; x.font = '600 16px ' + f; x.fillText((d.pop || 0) + '% precip', mid, 362);
+    });
+    x.textAlign = 'left'; x.fillStyle = '#5d6b7a'; x.font = '400 14px ' + f;
+    x.fillText('Issued ' + fmtTime(new Date(L.fcUpdated || Date.now()), {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) + ' CT · Source: National Weather Service', 28, 405);
+    c.toBlob(function (b) { saveBlob(b, 'Blue Water Outlook ' + L.tab + ' 7-Day Forecast ' + dayKey(new Date()).replace(/\//g, '-') + '.png'); }, 'image/png');
+  }
+  function wrap(x, text, cx, y, maxW, lh, maxLines) {
+    var words = String(text).split(' '), line = '', n = 0;
+    for (var i = 0; i < words.length; i++) {
+      var test = line ? line + ' ' + words[i] : words[i];
+      if (x.measureText(test).width > maxW && line) { x.fillText(line, cx, y + n * lh); line = words[i]; if (++n >= maxLines) return; }
+      else line = test;
+    }
+    x.fillText(line, cx, y + n * lh);
+  }
+
+  // Hide/show toggles
+  Array.prototype.forEach.call(root.querySelectorAll('.fe-hide'), function (b) {
+    b.onclick = function () {
+      var t = $(b.getAttribute('data-target')), open = t.style.display !== 'none';
+      t.style.display = open ? 'none' : ''; b.textContent = open ? 'Show ▼' : 'Hide ▲'; b.setAttribute('aria-expanded', open ? 'false' : 'true');
+    };
+  });
+
+  // ---------- start ----------
+  function refresh() {
+    return Promise.all(LOCS.map(function (L) { return loadLoc(L).then(function () { L.loaded = true; }); })).then(function () {
+      renderSummaries();
+      show(cur);
+    });
+  }
+  $('fe-hazards').innerHTML = LOCS.map(function (L) { return '<div class="fe-hz ok"><div class="nm">' + esc(L.name) + '</div><div class="s">Loading…</div></div>'; }).join('');
+  show(cur);
+  loadPosts();
+  refresh();
+  setInterval(refresh, 10 * 60 * 1000);
+})();
+</script>
+</body></html>
