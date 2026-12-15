@@ -1,0 +1,19 @@
+<!DOCTYPE html><html><body><pre id="o">running…</pre><script>
+const o=document.getElementById('o');const log=s=>o.textContent+='\n'+s;
+const H={headers:{Accept:'application/geo+json'}};
+(async()=>{try{
+ const p=(await (await fetch('https://api.weather.gov/points/40.711,-74.001',H)).json()).properties;
+ log('grid '+p.gridId+' '+p.gridX+','+p.gridY);
+ const f=(await (await fetch(p.forecast,H)).json()).properties;
+ log('FORECAST updated '+f.updateTime);
+ f.periods.forEach(x=>log(' '+x.name+' | '+x.shortForecast+' | PoP '+(x.probabilityOfPrecipitation&&x.probabilityOfPrecipitation.value)+' | '+x.detailedForecast));
+ const h=(await (await fetch(p.forecastHourly,H)).json()).properties;
+ log('HOURLY with thunder:');h.periods.filter(x=>/thunder/i.test(x.shortForecast)).forEach(x=>log(' '+x.startTime+' '+x.shortForecast+' PoP '+x.probabilityOfPrecipitation.value));
+ const g=(await (await fetch(p.forecastGridData,H)).json()).properties;
+ log('GRID weather with thunder:');g.weather.values.forEach(v=>{(v.value||[]).forEach(w=>{if(w&&/thunder/.test(w.weather||''))log(' '+v.validTime+' '+w.coverage+' '+w.weather+' '+(w.intensity||''))})});
+ const a=(await (await fetch('https://api.weather.gov/alerts/active?point=40.711,-74.001',H)).json());log('ALERTS: '+a.features.map(x=>x.properties.event).join(', '));
+ const m=await (await fetch('https://api.open-meteo.com/v1/forecast?latitude=40.711&longitude=-74.001&daily=weather_code,precipitation_probability_max&hourly=weather_code&forecast_days=7&timezone=America%2FNew_York')).json();
+ log('OPEN-METEO daily codes: '+m.daily.time.map((t,i)=>t+':'+m.daily.weather_code[i]).join(' '));
+ log('OPEN-METEO thunder hours (code 95-99): '+m.hourly.time.filter((t,i)=>m.hourly.weather_code[i]>=95).join(', '));
+}catch(e){log('ERR '+e)}log('DONE')})();
+</script></body></html>
