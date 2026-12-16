@@ -92,5 +92,3 @@ if __name__ == "__main__":
     for t in data["towns"]:
         render(data, t, os.path.join(out, t["file"]))
     print(f"{len(data['towns'])} images, {data['year_label']}, {data['issued']}")
-    if os.environ.get("SAVE_DATA"):
-        json.dump(data, open(os.environ["SAVE_DATA"], "w"))

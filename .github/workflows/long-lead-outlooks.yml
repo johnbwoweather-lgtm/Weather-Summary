@@ -9,8 +9,6 @@ on:
         type: choice
         default: All
         options: [All, Stedman, Noble, SCS, SDC, Kansas, Hargrove]
-  push: # test branch only
-    branches: [long-lead-outlooks-test]
 
 permissions:
   contents: write
@@ -30,7 +28,6 @@ jobs:
       - name: Build outlook images
         env:
           GROUP: ${{ inputs.group || 'All' }}
-          SAVE_DATA: data.json
         run: python long-lead/build.py "$GROUP" out
       - name: Keep a copy to download
         uses: actions/upload-artifact@v4
@@ -47,6 +44,3 @@ jobs:
           git pull --rebase origin main
           git push origin HEAD:main
           gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
-      - name: Test check (temporary)
-        if: github.ref != 'refs/heads/main'
-        run: python long-lead/check.py
