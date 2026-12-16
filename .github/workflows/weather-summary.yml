@@ -1,0 +1,15 @@
+name: Weather Summary
+on:
+  push:
+    branches: [weather-summary-test]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python weather-summary/sources.py
