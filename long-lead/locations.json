@@ -1,0 +1,190 @@
+{
+ "groups": [
+  {
+   "label": "Stedman",
+   "locations": [
+    {
+     "name": "Hebbronville, TX",
+     "file": "seasonal_hebbronville.png",
+     "lat": 27.3067,
+     "lon": -98.6784
+    },
+    {
+     "name": "Carrizo Springs, TX",
+     "file": "seasonal_carrizo_springs.png",
+     "lat": 28.5267,
+     "lon": -99.8625
+    },
+    {
+     "name": "Faith",
+     "file": "seasonal_faith.png",
+     "lat": 28.5267,
+     "lon": -99.8625
+    },
+    {
+     "name": "El Elizita",
+     "file": "seasonal_el_elizita.png",
+     "lat": 27.3067,
+     "lon": -98.6784
+    }
+   ]
+  },
+  {
+   "label": "Noble",
+   "locations": [
+    {
+     "name": "Ardmore, OK",
+     "file": "seasonal_ardmore_ok.png",
+     "lat": 34.1743,
+     "lon": -97.1436
+    }
+   ]
+  },
+  {
+   "label": "SCS",
+   "locations": [
+    {
+     "name": "Atlanta, GA",
+     "file": "seasonal_atlanta_ga.png",
+     "lat": 33.749,
+     "lon": -84.388
+    },
+    {
+     "name": "Birmingham, AL",
+     "file": "seasonal_birmingham_al.png",
+     "lat": 33.5186,
+     "lon": -86.8104
+    }
+   ]
+  },
+  {
+   "label": "SDC",
+   "locations": [
+    {
+     "name": "Seattle (Tukwila), WA",
+     "file": "seasonal_seattle_tukwila_wa.png",
+     "lat": 47.474,
+     "lon": -122.261
+    },
+    {
+     "name": "Quincy, WA",
+     "file": "seasonal_quincy_wa.png",
+     "lat": 47.2343,
+     "lon": -119.8526
+    },
+    {
+     "name": "East Wenatchee, WA",
+     "file": "seasonal_east_wenatchee_wa.png",
+     "lat": 47.4157,
+     "lon": -120.2931
+    },
+    {
+     "name": "Umatilla, OR",
+     "file": "seasonal_umatilla_or.png",
+     "lat": 45.9174,
+     "lon": -119.3425
+    },
+    {
+     "name": "Ashburn, VA",
+     "file": "seasonal_ashburn_va.png",
+     "lat": 39.0438,
+     "lon": -77.4874
+    },
+    {
+     "name": "Manhattan (New York), NY",
+     "file": "seasonal_manhattan_new_york_ny.png",
+     "lat": 40.711,
+     "lon": -74.001
+    },
+    {
+     "name": "Round Rock, TX",
+     "file": "seasonal_round_rock_tx.png",
+     "lat": 30.5083,
+     "lon": -97.6789
+    }
+   ]
+  },
+  {
+   "label": "Kansas",
+   "locations": [
+    {
+     "name": "Kansas City, KS",
+     "file": "seasonal_kansas_city_ks.png",
+     "lat": 39.1142,
+     "lon": -94.6275
+    },
+    {
+     "name": "Wichita, KS",
+     "file": "seasonal_wichita_ks.png",
+     "lat": 37.6872,
+     "lon": -97.3301
+    },
+    {
+     "name": "Manhattan, KS",
+     "file": "seasonal_manhattan_ks.png",
+     "lat": 39.1836,
+     "lon": -96.5717
+    },
+    {
+     "name": "Goodland, KS",
+     "file": "seasonal_goodland_ks.png",
+     "lat": 39.3508,
+     "lon": -101.7101
+    },
+    {
+     "name": "Dodge City, KS",
+     "file": "seasonal_dodge_city_ks.png",
+     "lat": 37.7528,
+     "lon": -100.0171
+    }
+   ]
+  },
+  {
+   "label": "Hargrove",
+   "locations": [
+    {
+     "name": "Texas Panhandle CD1",
+     "file": "seasonal_texas_panhandle_cd1.png",
+     "lat": 34.25,
+     "lon": -101.5,
+     "area": "Climate Div. 1 area avg (32–36.5°N, 100–103°W)"
+    },
+    {
+     "name": "West Texas CD5",
+     "file": "seasonal_west_texas_cd5.png",
+     "lat": 30.6,
+     "lon": -104.15,
+     "area": "Climate Div. 5 area avg (29.2–32°N, 101.7–106.6°W)"
+    },
+    {
+     "name": "SE Colorado CD1",
+     "file": "seasonal_se_colorado_cd1.png",
+     "lat": 37.95,
+     "lon": -103.5,
+     "area": "Climate Div. 1 area avg (37–38.9°N, 102–105°W)"
+    },
+    {
+     "name": "Osage County, OK",
+     "file": "seasonal_osage_county_ok.png",
+     "lat": 36.63,
+     "lon": -96.4,
+     "area": "County average"
+    },
+    {
+     "name": "Campbell County, WY",
+     "file": "seasonal_campbell_county_wy.png",
+     "lat": 44.25,
+     "lon": -105.55,
+     "area": "County average"
+    },
+    {
+     "name": "Wasco County, OR",
+     "file": "seasonal_wasco_county_or.png",
+     "lat": 45.16,
+     "lon": -121.17,
+     "area": "County average"
+    }
+   ]
+  }
+ ]
+}
