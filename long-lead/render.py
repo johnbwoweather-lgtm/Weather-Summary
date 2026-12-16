@@ -1,9 +1,8 @@
 """Blue Water Outlook seasonal outlook graphic for one town (16:9).
 
-Usage: python3 render_seasonal.py seasonal.json [outdir]
-Renders one PNG per town listed in the JSON.
+Used by build.py.
 """
-import json, os, sys
+import os, sys
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
@@ -125,9 +124,3 @@ def render(data, town, out):
     plt.close(fig)
     print("wrote", out)
 
-
-if __name__ == "__main__":
-    data = json.load(open(sys.argv[1]))
-    outdir = sys.argv[2] if len(sys.argv) > 2 else "."
-    for town in data["towns"]:
-        render(data, town, os.path.join(outdir, town["file"]))
