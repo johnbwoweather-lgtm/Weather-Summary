@@ -52,8 +52,8 @@ def storm_reports(now):
 
     plan = [("SNOW", 2, 45), ("HEAVY SNOW", 2, 20), ("BLIZZARD", 1, 10), ("ICE STORM", 2, 15), ("FREEZING RAIN", 1, 10),
             ("TORNADO", 9, 40), ("HAIL", 1, 15), ("TSTM WND GST", 1, 20), ("NON-TSTM WND GST", 2, 35), ("HIGH SUST WINDS", 1, 10),
-            ("HEAVY RAIN", 2, 35), ("FLASH FLOOD", 2, 30), ("FLOOD", 2, 25), ("COASTAL FLOOD", 1, 8), ("WILDFIRE", 2, 10),
-            ("EXTREME COLD", 1, 8), ("EXTREME HEAT", 1, 8), ("DENSE FOG", 1, 5), ("TROPICAL CYCLONE", 2, 10)]
+            ("RAIN", 2, 25), ("HEAVY RAIN", 2, 35), ("FLASH FLOOD", 2, 30), ("FLOOD", 2, 25), ("COASTAL FLOOD", 1, 8), ("WILDFIRE", 2, 10),
+            ("TSTM WND DMG", 1, 12), ("EXTREME COLD", 1, 8), ("EXTREME HEAT", 1, 8), ("DENSE FOG", 1, 5), ("TROPICAL CYCLONE", 2, 10)]
     for kind, per_state, total in plan:
         rows, used, keep = sorted(groups.get(kind, []), key=lambda r: -r[0]), Counter(), []
         for r in rows:

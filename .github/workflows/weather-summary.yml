@@ -1,15 +1,102 @@
 name: Weather Summary
+
+# Builds the Last Week and This Week maps twice a day and publishes them.
+# Needs the repository secret ANTHROPIC_API_KEY (Settings > Secrets and variables > Actions).
 on:
-  push:
+  schedule:
+    # GitHub schedules are in UTC, so each run time has a winter (CST) and a summer (CDT) line.
+    # The "gate" job skips the line that doesn't match the season.
+    - cron: "31 11 * * *"   # 5:31 AM CST
+    - cron: "31 23 * * *"   # 5:31 PM CST
+    - cron: "31 10 * * *"   # 5:31 AM CDT
+    - cron: "31 22 * * *"   # 5:31 PM CDT
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do with the maps
+        type: choice
+        default: Preview only
+        options: [Preview only, Publish to website]
+      model:
+        description: Claude model (Sonnet costs about half as much)
+        type: choice
+        default: claude-opus-5-5
+        options: [claude-opus-5-5, claude-sonnet-5-5]
+  push: # test branch only
     branches: [weather-summary-test]
+
 permissions:
-  contents: read
+  contents: write
+  pages: write
+
+concurrency: weather-summary
+
 jobs:
-  build:
+  gate:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        name: Check the season and the API key
+        env:
+          EVENT: ${{ github.event_name }}
+          LINE: ${{ github.event.schedule }}
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          RUN=true
+          if [ "$EVENT" = "schedule" ]; then
+            case "$LINE" in "31 11 * * *"|"31 23 * * *") WANT=CST ;; *) WANT=CDT ;; esac
+            if [ "$(TZ=America/Chicago date +%Z)" != "$WANT" ]; then RUN=false; fi
+          fi
+          if [ "$RUN" = "true" ] && [ -z "$KEY" ]; then
+            if [ "$EVENT" = "workflow_dispatch" ]; then
+              echo "::error::Add the repository secret ANTHROPIC_API_KEY first (Settings > Secrets and variables > Actions)."
+              exit 1
+            fi
+            echo "::warning::Maps not built: the repository secret ANTHROPIC_API_KEY has not been added yet."
+            RUN=false
+          fi
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: python weather-summary/sources.py
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-inter && pip install -q "anthropic>=2.22,<3" matplotlib numpy pyproj shapely pillow
+      - name: Research and draw the maps
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MODEL: ${{ inputs.model }}
+        run: python weather-summary/build.py out
+      - name: Keep a copy to download
+        if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: weather-summary-maps, path: out, if-no-files-found: ignore}
+      - name: Publish to the website
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.action == 'Publish to website')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp out/map_tv.png out/map_forecast.png .
+          git add -- map_tv.png map_forecast.png
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git -c user.name="BWO Weather Bot" -c user.email="johnbwoweather-lgtm@users.noreply.github.com" commit -m "Maps $(TZ=America/Chicago date '+%F %p')"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"
+  check: # test branch only
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-inter && pip install -q "anthropic>=2.22,<3" matplotlib numpy pyproj shapely pillow
+      - run: python weather-summary/sources.py | grep ===
+      - run: cd weather-summary && python -c "import build, anthropic; print('imports ok', anthropic.__version__)"
