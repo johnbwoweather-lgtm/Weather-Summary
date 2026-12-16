@@ -1,13 +1,5 @@
 name: Long Lead Outlooks
-# Runs only when started by hand. (The push trigger is for the test branch only.)
 on:
-  workflow_dispatch:
-    inputs:
-      group:
-        description: Which outlooks to build
-        type: choice
-        default: All
-        options: [All, Stedman, Noble, SCS, SDC, Kansas, Hargrove]
   push:
     branches: [long-lead-outlooks-test]
 permissions:
@@ -20,14 +12,5 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
+      - run: pip install -q netCDF4 numpy
       - run: python long-lead/probe.py
-      - if: false
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-inter && pip install -q matplotlib numpy
-      - name: Build outlook images
-        if: false
-        env:
-          GROUP: ${{ inputs.group || 'All' }}
-        run: python long-lead/build.py "$GROUP" out
-      - if: false
-        uses: actions/upload-artifact@v4
-        with: {name: long-lead-outlooks, path: out}
