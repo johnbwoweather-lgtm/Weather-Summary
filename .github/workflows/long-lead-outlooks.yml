@@ -21,10 +21,13 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: python long-lead/probe.py
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-inter && pip install -q matplotlib numpy
+      - if: false
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-inter && pip install -q matplotlib numpy
       - name: Build outlook images
+        if: false
         env:
           GROUP: ${{ inputs.group || 'All' }}
         run: python long-lead/build.py "$GROUP" out
-      - uses: actions/upload-artifact@v4
+      - if: false
+        uses: actions/upload-artifact@v4
         with: {name: long-lead-outlooks, path: out}
