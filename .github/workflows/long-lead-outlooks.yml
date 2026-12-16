@@ -1,16 +1,30 @@
 name: Long Lead Outlooks
+# Runs only when started by hand. (The push trigger is for the test branch only.)
 on:
+  workflow_dispatch:
+    inputs:
+      group:
+        description: Which outlooks to build
+        type: choice
+        default: All
+        options: [All, Stedman, Noble, SCS, SDC, Kansas, Hargrove]
   push:
     branches: [long-lead-outlooks-test]
 permissions:
   contents: read
 jobs:
-  probe:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install playwright && playwright install --with-deps chromium
       - run: python long-lead/probe.py
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-inter && pip install -q matplotlib numpy
+      - name: Build outlook images
+        env:
+          GROUP: ${{ inputs.group || 'All' }}
+        run: python long-lead/build.py "$GROUP" out
+      - uses: actions/upload-artifact@v4
+        with: {name: long-lead-outlooks, path: out}
