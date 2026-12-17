@@ -1,5 +1,10 @@
 import sys,re;sys.path.insert(0,'sandbox/scripts')
-import bwo_map as b
-t=b.get(b.COD).decode(); print("DIAG",re.findall(r"[^\n]*VALID \d{6}Z",t)); i=t.find("211200Z"); print("DIAG",repr(t[i-30:i+900]))
-for part in ("VP.001-003/","VP.004-007/"):
-    _,o=b.read_grib(b.get(b.NDFD.replace("VP.001-003/",part)+"ds.pop12.bin")); print("DIAG pop",part,[f"{x[1]:%d/%H}" for x in o],o[0][0])
+import urllib.request as u
+def g(x):
+    try: return u.urlopen(u.Request(x,headers={"User-Agent":"BlueWaterOutlook-maps (john.bwoweather@gmail.com)"}),timeout=60).read()
+    except Exception as e: return str(e).encode()
+for d in ("fs","as","fx","fu"):
+    h=g(f"https://tgftp.nws.noaa.gov/data/raw/{d}/").decode("utf8","replace"); L=re.findall(r'href="([^"]*)"',h); print("DIAG",d,len(h),[x for x in L if re.search(r"cod|front",x)] , [x for x in L if re.search(r"kwbc|kwnh",x)][:60])
+for x in ("SRP","SRD","EPD","MRD","MRP","ERP","LRP","XRP","SUS","HMT","NAM"):
+    h=g(f"https://forecast.weather.gov/product.php?site=NWS&issuedby={x}&product=COD&format=txt&version=1&glossary=0").decode("utf8","replace"); m=re.search(r"<pre[^>]*>(.*?)</pre>",h,re.S); t=m.group(1) if m else ""; print("DIAG COD"+x,len(t),re.findall(r"[^\n]*VALID[^\n]*",t)[:12])
+t=g("https://api.weather.gov/products/types/COD").decode("utf8","replace"); print("DIAG api",t[:200],re.findall(r'"wmoCollectiveId": "(\w+)"',t)[:40], sorted(set(re.findall(r'"issuingOffice": "(\w+)"',t))))
