@@ -229,17 +229,23 @@ def read_grib(raw):
     return ll, out
 
 
-def city_values(m, lon, lat, v, fmt="{:.0f}", least=None):
+def city_values(m, lon, lat, v, fmt="{:.0f}", least=None, names=False):
     """Print the value at cities, skipping any that would crowd or fall below 'least'."""
     from basemap import CITIES, T
     done, w = [], m.ext[2] - m.ext[0]
     for c, la, lo in CITIES:
         x, y = T.transform(lo, la)
-        if any(abs(x - a) < w * .05 and abs(y - b) < w * .04 for a, b in done) or not m.land.buffer(10000).contains(shape({"type": "Point", "coordinates": (x, y)})):
+        if any(abs(x - a) < w * (.085 if names else .05) and abs(y - b) < w * .04 for a, b in done) or not m.land.buffer(10000).contains(shape({"type": "Point", "coordinates": (x, y)})):
             continue
         i = np.unravel_index(np.nanargmin((lat - la) ** 2 + ((lon - lo) * np.cos(np.radians(la))) ** 2), lat.shape)
         if np.isfinite(v[i]) and abs(lat[i] - la) < .15 and abs(lon[i] - lo) < .25 and (least is None or v[i] >= least):
-            done.append((x, y)); m.text(lo, la, fmt.format(v[i]), fontsize=13, va="top" if m.region else "center")
+            done.append((x, y))
+            else:
+                continue
+            if names and not m.region:
+                m.point(lo, la, INK, 4, z=12); m.text(lo, la, f"{c} {fmt.format(v[i])}", fontsize=11, va="bottom")
+                continue
+            m.text(lo, la, fmt.format(v[i]), fontsize=13, va="top" if m.region else "center")
 
 
 TEMP_C = ["#3b1a6e", "#5a3a9c", "#6f6bc4", "#4c7fc9", "#5aa3dc", "#8cc7ea", "#bfe2f3", "#d6ecd9", "#b5dba0", "#f7ea9c", "#f9cf6b", "#f3a64a", "#e57436", "#cc4427", "#9c1f1c", "#66101a"]
@@ -271,7 +277,7 @@ def amount(o, title, sub, lon, lat, v, levels, colors, unit, source, updated, ci
     m = Map(title, sub, o.region, bool(FIX))
     m.contour(lon, lat, np.where(np.isfinite(v), np.minimum(v, levels[-1] * .999), 0), levels, colors)
     if city:
-        city_values(m, lon, lat, v, *city)
+        city_values(m, lon, lat, v, *city, names=True)
     items = [(f"{levels[i]:g} – {levels[i + 1]:g}" if i + 2 < len(levels) else f"{levels[i]:g}+", c) for i, c in enumerate(colors)]
     m.legend(unit[0].upper() + unit[1:], items[::-1], o.note); m.sites(o.site); m.save(o.out, source, updated)
 
@@ -298,9 +304,9 @@ def snowfall(kind):
             t = now - timedelta(hours=back); t = t.replace(hour=12 if t.hour >= 12 else 0, minute=0, second=0, microsecond=0)
             if kind == "season":
                 t = t.replace(hour=12) if t.hour == 12 else (t - timedelta(days=1)).replace(hour=12)
-                name = f"sfav2_CONUS_{t.year if t.month >= 10 else t.year - 1}093012_to_{t:%Y%m%d%H}.grb2"
+                name = f"sfav2_CONUS_{t.year if t.month >= 10 else t.year - 1}093012_to_{t:%Y%m%d%H}_grid184.grb2"
             else:
-                name = f"sfav2_CONUS_{kind}_{t:%Y%m%d%H}.grb2"
+                name = f"sfav2_CONUS_{kind}_{t:%Y%m%d%H}_grid184.grb2"
             try:
                 raw = get(f"https://www.nohrsc.noaa.gov/snowfall/data/{t:%Y%m}/{name}", f"sfav2_{kind}.grb2"); break
             except NoData as e:
@@ -339,7 +345,7 @@ def snodas(code, title, levels, colors, scale, unit, city=None):
             raw = np.frombuffer(gzip.decompress(tf.extractfile(n).read()), ">i2")
         if raw.size != 3351 * 6935:
             raise NoData(f"{title}: unexpected grid size {raw.size}")
-        v = raw.reshape(3351, 6935)[::5, ::5].astype(float); v[v == -9999] = np.nan; v *= scale
+        v = raw.reshape(3351, 6935)[::5, ::5].astype(float); v[v == -9999] = np.nan; v = np.minimum(v * scale, levels[-1])   # permanent ice fields hold very large values
         lon, lat = np.meshgrid(-124.7294 + np.arange(0, 6935, 5) / 120, 52.8708 - np.arange(0, 3351, 5) / 120)
         d = _snodas["d"]; sub = "24 hours ending" if code == 1044 else "As of"
         amount(o, title, f"{sub} {stamp(d.replace(hour=6, minute=0))}", lon, lat, v, levels, colors, unit, "NOAA NOHRSC Snow Data Assimilation System (SNODAS)", stamp(d.replace(hour=6, minute=0)), city)
@@ -419,10 +425,12 @@ def drought_outlook(lid, title, days, key):
     return run
 
 
-def rivers(o):
-    fs = layer(f"{EV}/water/riv_gauges/MapServer", 0, "rivers"); t = fresh(fs, 6, "River gauges")
+def rivers(o, lid=0, title="River Conditions", sub="Observed river levels at National Weather Service gauges"):
+    fs = layer(f"{EV}/water/riv_gauges/MapServer", lid, "rivers"); t = fresh(fs, 12, title)
+    if not any(f["properties"].get("status") == "no_flooding" for f in fs):
+        raise NoData(f"{title}: no gauges with current data")
     lv = [("low_threshold", "Low water", "#8a5a1f", 6), ("action", "Near flood (action stage)", "#f5c518", 7), ("minor", "Minor flooding", "#f28c28", 9), ("moderate", "Moderate flooding", "#dc2626", 10), ("major", "Major flooding", "#9333ea", 12)]
-    m = Map("River Conditions", "Observed river levels at National Weather Service gauges", o.region, bool(FIX)); n = {}
+    m = Map(title, sub, o.region, bool(FIX)); n = {}
     for f in fs:
         if str(f["properties"].get("status")) == "no_flooding":
             m.point(*f["geometry"]["coordinates"][:2], "#b9d3e6", 2.6, z=7, edge="none")
@@ -476,7 +484,11 @@ def winter(o):
 def chart(n):
     def run(o):
         svc = f"{V}/outlooks/natl_fcst_wx_chart/MapServer"
-        ls = {l["name"].strip().lower(): l["id"] for l in json.loads(get(svc + "?f=json", "chart.json")).get("layers", [])}
+        for wait in (0, 20, 40):       # NOAA briefly lists no layers while it reloads this service
+            time.sleep(wait)
+            ls = {l["name"].strip().lower(): l["id"] for l in json.loads(get(svc + "?f=json", "chart.json")).get("layers", [])}
+            if f"day {n} fronts" in ls:
+                break
         got = {}
         for nm in ("Highs and Lows", "Fronts", "Rain/Thunderstorms", "Rain", "Mixed Precipitation", "Snow", "Severe Thunderstorms Possible", "Heavy Rain/Flash Flooding Possible", "Critical Fire Weather Possible", "Freezing Rain Possible", "Heavy Snow Possible"):
             k = f"day {n} {nm}".lower()
@@ -540,23 +552,27 @@ DEPTH_L = [.5, 2, 4, 8, 12, 20, 36, 60, 100, 400]
 GUST_L, GUST_C = [25, 35, 45, 55, 65, 75, 100], ["#f6e7b8", "#efc66a", "#e39a3b", "#cf6427", "#a93226", "#6e1423"]
 MAPS = {  # key: (section, title, function)
  "chart1": ("Hazards", "National forecast, today", chart(1)), "chart2": ("Hazards", "National forecast, tomorrow", chart(2)), "chart3": ("Hazards", "National forecast, day 3", chart(3)),
- "alerts": ("Hazards", "Active watches, warnings and advisories", alerts), "rivers": ("Hazards", "River conditions", rivers),
+ "alerts": ("Hazards", "Active watches, warnings and advisories", alerts), 
  "gust3": ("Hazards", "Peak wind gusts", total("ds.wgust.bin", "Peak Wind Gusts", GUST_L, GUST_C, 2.23694, "miles per hour", "max")),
- "qpf1": ("Rain and temperature", "Rainfall forecast, day 1", qpf(1, "Rainfall Forecast, Day 1", "qpf1")), "qpf3": ("Rain and temperature", "Rainfall forecast, 3 days", qpf(9, "Rainfall Forecast, Next 3 Days", "qpf3")),
- "qpf7": ("Rain and temperature", "Rainfall forecast, 7 days", qpf(11, "Rainfall Forecast, Next 7 Days", "qpf7")),
- "high1": ("Rain and temperature", "Next high temperatures", temps("ds.maxt.bin", 0, "Forecast High Temperatures")), "low1": ("Rain and temperature", "Next low temperatures", temps("ds.mint.bin", 0, "Forecast Low Temperatures")),
+ "qpf1": ("Rain", "Rainfall forecast, day 1", qpf(1, "Rainfall Forecast, Day 1", "qpf1")), "qpf3": ("Rain", "Rainfall forecast, 3 days", qpf(9, "Rainfall Forecast, Next 3 Days", "qpf3")),
+ "qpf7": ("Rain", "Rainfall forecast, 7 days", qpf(11, "Rainfall Forecast, Next 7 Days", "qpf7")),
+ "high1": ("Temperature", "Next high temperatures", temps("ds.maxt.bin", 0, "Forecast High Temperatures")), "low1": ("Temperature", "Next low temperatures", temps("ds.mint.bin", 0, "Forecast Low Temperatures")),
  "snow3": ("Snow", "Snowfall forecast, next 3 days", total("ds.snow.bin", "Snowfall Forecast, Next 3 Days", SNOW_L, SNOW_C, 39.3701, "inches", "sum", ("{:.1f}", .1))),
- "ice3": ("Snow", "Ice forecast", total("ds.iceaccum.bin", "Ice Accumulation Forecast", ICE_L, ICE_C, 39.3701, "inches", "sum")), "winter": ("Snow", "Winter storm impacts, next 3 days", winter),
+ "ice3": ("Snow", "Ice forecast", total("ds.iceaccum.bin", "Ice Accumulation Forecast", ICE_L, ICE_C, .0393701, "inches", "sum")), "winter": ("Snow", "Winter storm impacts, next 3 days", winter),
  "sf24": ("Snow", "24-hour snowfall", snowfall("24h")), "sf48": ("Snow", "48-hour snowfall", snowfall("48h")), "sf72": ("Snow", "72-hour snowfall", snowfall("72h")), "sfseason": ("Snow", "Season snowfall", snowfall("season")),
  "snowdep": ("Snow", "Season snowfall compared with normal", snow_departure), "depth": ("Snow", "Snow depth", snodas(1036, "Snow Depth", DEPTH_L, SNOW_C, .0393701, "inches", ("{:.0f}", .5))),
  "swe": ("Snow", "Snow water equivalent", snodas(1034, "Snow Water Equivalent", SWE_L, SWE_C, .0393701, "inches of water")), "melt": ("Snow", "Snow melt, past 24 hours", snodas(1044, "Snow Melt, Past 24 Hours", MELT_L, MELT_C, .000393701, "inches of water")),
  "drought": ("Drought", "U.S. Drought Monitor", drought), "drought_month": ("Drought", "Monthly drought outlook", drought_outlook(1, "Monthly Drought Outlook", 35, "dom")),
  "drought_season": ("Drought", "Seasonal drought outlook", drought_outlook(4, "Seasonal Drought Outlook", 35, "dos")),
- "t610": ("Climate outlooks", "6–10 day temperature", cpc("cpc_6_10_day_outlk", 0, 1, "6–10 Day Temperature Outlook", 48, "t610")), "p610": ("Climate outlooks", "6–10 day precipitation", cpc("cpc_6_10_day_outlk", 1, 0, "6–10 Day Precipitation Outlook", 48, "p610")),
- "t814": ("Climate outlooks", "8–14 day temperature", cpc("cpc_8_14_day_outlk", 0, 1, "8–14 Day Temperature Outlook", 48, "t814")), "p814": ("Climate outlooks", "8–14 day precipitation", cpc("cpc_8_14_day_outlk", 1, 0, "8–14 Day Precipitation Outlook", 48, "p814")),
- "tmonth": ("Climate outlooks", "Monthly temperature", cpc("cpc_mthly_temp_outlk", 0, 1, "Monthly Temperature Outlook", 840, "tmonth")), "pmonth": ("Climate outlooks", "Monthly precipitation", cpc("cpc_mthly_precip_outlk", 0, 0, "Monthly Precipitation Outlook", 840, "pmonth")),
- "tseason": ("Climate outlooks", "Seasonal temperature", cpc("cpc_sea_temp_outlk", 0, 1, "Seasonal Temperature Outlook", 840, "tseason")), "pseason": ("Climate outlooks", "Seasonal precipitation", cpc("cpc_sea_precip_outlk", 0, 0, "Seasonal Precipitation Outlook", 840, "pseason")),
+ "rivers": ("Water", "River conditions now", rivers), "rivers_fcst": ("Water", "Highest river level forecast", lambda o: rivers(o, 15, "Highest River Level Forecast", "Peak category in the current National Weather Service river forecasts")),
+ "t610": ("Climate", "6–10 day temperature", cpc("cpc_6_10_day_outlk", 0, 1, "6–10 Day Temperature Outlook", 48, "t610")), "p610": ("Climate", "6–10 day precipitation", cpc("cpc_6_10_day_outlk", 1, 0, "6–10 Day Precipitation Outlook", 48, "p610")),
+ "t814": ("Climate", "8–14 day temperature", cpc("cpc_8_14_day_outlk", 0, 1, "8–14 Day Temperature Outlook", 48, "t814")), "p814": ("Climate", "8–14 day precipitation", cpc("cpc_8_14_day_outlk", 1, 0, "8–14 Day Precipitation Outlook", 48, "p814")),
+ "tmonth": ("Climate", "Monthly temperature", cpc("cpc_mthly_temp_outlk", 0, 1, "Monthly Temperature Outlook", 840, "tmonth")), "pmonth": ("Climate", "Monthly precipitation", cpc("cpc_mthly_precip_outlk", 0, 0, "Monthly Precipitation Outlook", 840, "pmonth")),
+ "tseason": ("Climate", "Seasonal temperature", cpc("cpc_sea_temp_outlk", 0, 1, "Seasonal Temperature Outlook", 840, "tseason")), "pseason": ("Climate", "Seasonal precipitation", cpc("cpc_sea_precip_outlk", 0, 0, "Seasonal Precipitation Outlook", 840, "pseason")),
 }
+
+SECTIONS = ["Hazards", "Rain", "Snow", "Temperature", "Drought", "Water", "Climate"]
+MAPS = dict(sorted(MAPS.items(), key=lambda kv: SECTIONS.index(kv[1][0])))
 
 
 def site(s):
