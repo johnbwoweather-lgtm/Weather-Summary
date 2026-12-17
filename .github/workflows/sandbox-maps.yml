@@ -18,13 +18,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-inter && pip install -q matplotlib numpy pyproj shapely eccodes
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-inter && pip install -q matplotlib numpy pyproj shapely eccodes netCDF4
       - id: draw
         name: Draw the maps
         continue-on-error: true
         run: python sandbox/scripts/bwo_map.py all -o out
-      - run: python sandbox/diag.py
-        continue-on-error: true
       - name: Publish
         run: |
           git clone -q --depth 1 -b sandbox-maps "https://github.com/$GITHUB_REPOSITORY" old || mkdir -p old

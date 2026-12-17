@@ -274,6 +274,8 @@ def amount(o, title, sub, lon, lat, v, levels, colors, unit, source, updated, ci
         raise NoData(f"{title}: values look wrong ({np.nanmin(v):.1f} to {np.nanmax(v):.1f} {unit})")
     m = Map(title, sub, o.region, bool(FIX))
     m.contour(lon, lat, np.where(np.isfinite(v), np.minimum(v, levels[-1] * .999), 0), levels, colors)
+    if np.count_nonzero(np.nan_to_num(v) >= levels[0]) < 25:
+        m.text(-97, 39.5, "No accumulation of note", fontsize=20, color="#5a6b80")
     if city:
         city_values(m, lon, lat, v, *city, names=True)
     items = [(f"{levels[i]:g} – {levels[i + 1]:g}" if i + 2 < len(levels) else f"{levels[i]:g}+", c) for i, c in enumerate(colors)]
@@ -294,12 +296,26 @@ def total(name, what, levels, colors, scale, unit, how, city=None):
 
 
 # ------------------------------------------------------------------ observed snow
+def read_nc(raw):
+    """NOHRSC season file (NetCDF, regular latitude/longitude grid), in inches."""
+    from netCDF4 import Dataset
+    ds = Dataset("season.nc", memory=raw); g = {k.lower(): k for k in ds.variables}
+    lon, lat = (np.ma.filled(ds[g.get(a) or g[b]][:], np.nan).astype(float) for a, b in (("lon", "longitude"), ("lat", "latitude")))
+    var = next(x for x in ds.variables.values() if x.ndim == 2 and x.shape == (lat.size, lon.size))
+    unit = str(getattr(var, "units", "")).lower()
+    k = {"m": 39.3701, "meters": 39.3701, "meter": 39.3701, "inches": 1, "in": 1, "mm": .0393701}.get(unit)
+    if not k:
+        raise NoData(f"Season snowfall: unknown units '{unit}'")
+    v = np.ma.filled(var[:].astype(float), np.nan) * k; v[v < 0] = np.nan
+    return *np.meshgrid(lon, lat), v
+
+
 def snowfall(kind):
     """NOHRSC National Snowfall Analysis: '24h', '48h', '72h' or 'season'."""
     def run(o):
         # pick the newest file in NOAA's own folder listing
         now = datetime.now(timezone.utc); found = []
-        pat = r"sfav2_CONUS_(\d{10})_to_(\d{10})\w*\.grb2" if kind == "season" else rf"sfav2_CONUS_({kind})_(\d{{10}})\w*\.grb2"
+        pat = r"sfav2_CONUS_(\d{10})_to_(\d{10})\.nc" if kind == "season" else rf"sfav2_CONUS_({kind})_(\d{{10}})\w*\.grb2"
         for m0 in dict.fromkeys(f"{now - timedelta(days=d):%Y%m}" for d in (0, 2)):
             u = f"https://www.nohrsc.noaa.gov/snowfall/data/{m0}/"
             try:
@@ -312,7 +328,10 @@ def snowfall(kind):
         if now - t > timedelta(hours=48):
             raise NoData(f"Snowfall {kind}: newest file is from {stamp(t)}")
         raw = get(u, f"sfav2_{kind}.grb2")
-        (lon, lat), out = read_grib(raw); v = out[0][2] * 39.3701
+        if kind == "season":
+            lon, lat, v = read_nc(raw)
+        else:
+            (lon, lat), out = read_grib(raw); v = out[0][2] * 39.3701
         if kind == "season":
             amount(o, "Season Snowfall", f"{datetime.strptime(start, '%Y%m%d%H'):%B %-d} through {stamp(t)}", lon, lat, v, SEASON_L, SNOW_C, "inches", "NOAA NOHRSC National Snowfall Analysis", stamp(t), ("{:.0f}", .5))
         else:
