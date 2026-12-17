@@ -11,7 +11,8 @@ on:
     - cron: "30 1 * * *"          # CDT
   workflow_dispatch:
   push:
-    branches: [sandbox-maps-test]
+    branches: [main, sandbox-maps-test]
+    paths: [map_tv.png, map_forecast.png, 'sandbox/**']      # new weekly maps, or a change to the map code
 permissions:
   contents: write
 concurrency: sandbox-maps
@@ -47,6 +48,8 @@ jobs:
         continue-on-error: true
         run: python sandbox/scripts/bwo_map.py all -o out
       - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git clone -q --depth 1 -b sandbox-maps "https://github.com/$GITHUB_REPOSITORY" old || mkdir -p old
           python sandbox/publish.py out old
