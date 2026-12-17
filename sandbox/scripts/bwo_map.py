@@ -28,7 +28,16 @@ class NoData(Exception):
     pass
 
 
-def get(url, key=None):
+class Skip(Exception):
+    """This slot has nothing to show right now; leave it off the page."""
+
+
+_cache = {}
+
+
+def get(url, key=None, span=None):
+    if url.startswith(NDFD[:60]) and url in _cache:
+        return _cache[url]
     if FIX:
         p = os.path.join(FIX, key)
         if not os.path.exists(p):
@@ -37,9 +46,12 @@ def get(url, key=None):
     err = None
     for n in range(3):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "BlueWaterOutlook-maps (john.bwoweather@gmail.com)"})
+            req = urllib.request.Request(url, headers={"User-Agent": "BlueWaterOutlook-maps (john.bwoweather@gmail.com)", **({"Range": f"bytes={span}"} if span else {})})
             with urllib.request.urlopen(req, timeout=120) as r:
-                return r.read()
+                d = r.read()
+            if url.startswith(NDFD[:60]):
+                _cache[url] = d
+            return d
         except urllib.error.HTTPError as e:
             err = e
             if e.code in (400, 401, 403, 404):
@@ -279,22 +291,121 @@ def city_values(m, lon, lat, v, fmt="{:.0f}", least=None, names=False):
 TEMP_C = ["#3b1a6e", "#5a3a9c", "#6f6bc4", "#4c7fc9", "#5aa3dc", "#8cc7ea", "#bfe2f3", "#d6ecd9", "#b5dba0", "#f7ea9c", "#f9cf6b", "#f3a64a", "#e57436", "#cc4427", "#9c1f1c", "#66101a"]
 
 
-def temps(name, n, what):
+def temp_days():
+    """NWS highs and lows (deg F) for up to 7 days: [(date, high, low), ...] and the grid, newest forecast first."""
+    got = {}
+    for name, off in (("ds.maxt.bin", 8), ("ds.mint.bin", 0)):           # a high belongs to the day before its 00Z end
+        got[name] = {}
+        for part in ("VP.004-007/", "VP.001-003/"):
+            ll, out = read_grib(get(NDFD.replace("VP.001-003/", part) + name, f"{part[3:10]}_{name}"))
+            if datetime.now(timezone.utc) - out[0][0] > timedelta(hours=18):
+                raise NoData(f"{name}: forecast is from {stamp(out[0][0])}")
+            for run_t, end, k in out:
+                got[name][(end - timedelta(hours=off)).astimezone(CT).date()] = (k * 9 / 5 - 459.67, run_t)
+    hi, lo = got["ds.maxt.bin"], got["ds.mint.bin"]
+    days = [d for d in sorted(set(hi) & set(lo)) if d >= datetime.now(CT).date()][:7]
+    for d in days:
+        for v, _ in (hi[d], lo[d]):
+            if not -90 < np.nanmin(v) <= np.nanmax(v) < 145:
+                raise NoData(f"Temperatures for {d}: values out of range ({np.nanmin(v):.0f} to {np.nanmax(v):.0f})")
+    return ll, [(d, hi[d], lo[d]) for d in days]
+
+
+def normals(d, lon, lat):
+    """1991-2020 normal high and low (deg F) for a date, from NOAA nClimGrid monthly means, on our grid."""
+    from basemap import HERE
+    from scipy.ndimage import map_coordinates
+    z = np.load(os.path.join(HERE, "data", "normals.npz")); out = []
+    # straight line between the middles of the two nearest months
+    prev = (d.replace(day=1) - timedelta(days=1)) if d.day < 15 else d
+    m0 = prev.month - 1; nxt = (prev.replace(day=1) + timedelta(days=32)).replace(day=15); w = (d - prev.replace(day=15)).days / (nxt - prev.replace(day=15)).days
+    for k in ("tmax", "tmin"):
+        a = z[k].astype(float) / 100; a[z[k] == -32768] = np.nan; g = (1 - w) * a[m0] + w * a[(m0 + 1) % 12]
+        out.append(map_coordinates(g, [(lat - z["lat0"]) / z["dlat"], (lon - z["lon0"]) / z["dlon"]], order=1, cval=np.nan))
+    return out
+
+
+DEP_L = [-60, -30, -20, -15, -10, -5, 5, 10, 15, 20, 30, 60]
+DEP_C = ["#2a1a5e", "#173f7a", "#2f6cab", "#5f9bcd", "#a3c8e6", "#eef0f2", "#f9d3b0", "#f0a36b", "#dd6b3a", "#b93a1f", "#7a1611"]
+
+
+def temps(kind, n):
     def run(o):
-        (lon, lat), gs = grids(name)
-        now = datetime.now(timezone.utc); gs = [g for g in gs if g[1] > now + timedelta(hours=2)]
-        if len(gs) <= n:
-            raise NoData(f"{what}: that day isn't in the file")
-        run_t, end, k = gs[n]; v = k * 9 / 5 - 459.67
-        if not -90 < np.nanmin(v) <= np.nanmax(v) < 145:
-            raise NoData(f"{what}: values out of range ({np.nanmin(v):.0f} to {np.nanmax(v):.0f} °F)")
-        d = (end - timedelta(hours=8)).astimezone(CT) if "max" in name else end.astimezone(CT)
-        m = Map(what, d.strftime("%A, %B %-d, %Y"), o.region, bool(FIX))
-        lv = list(range(-40, 121, 10)); m.contour(lon, lat, np.clip(v, -39.9, 119.9), lv, TEMP_C)
-        city_values(m, lon, lat, v)
-        lo_, hi_ = np.nanmin(v), np.nanmax(v)
-        m.legend("Temperature (°F)", [(f"{a} to {a + 10}", c) for a, c in zip(lv, TEMP_C) if a + 10 > lo_ and a < hi_][::-1], o.note)
-        m.sites(o.site); m.save(o.out, "National Weather Service gridded forecast (NDFD)", stamp(run_t))
+        (lon, lat), days = temp_days()
+        if n > len(days):
+            raise Skip
+        d, (hi, run_t), (lo, _) = days[n - 1]; date = f"{d:%A, %B %-d}"
+        what = {"high": "High Temperature", "low": "Low Temperature", "dep": "Temperature Departure"}[kind]
+        o.title = f"{date}: {what.lower().capitalize()}"
+        if kind == "dep":
+            from scipy.ndimage import gaussian_filter
+            nh, nl = normals(d, lon, lat); v = (hi + lo) / 2 - (nh + nl) / 2
+            ok = np.isfinite(v); w = gaussian_filter(ok.astype(float), 1.2); v = np.where(ok, gaussian_filter(np.where(ok, v, 0), 1.2) / np.maximum(w, 1e-6), np.nan)
+            if abs(np.nanmean(v)) > 25 or np.nanmax(np.abs(v)) > 70:
+                raise NoData(f"Departure for {d}: values look wrong (average {np.nanmean(v):.0f})")
+            m = Map(f"{date}: {what}", "Average of the high and low, compared with the 1991–2020 normal", o.region, bool(FIX))
+            m.contour(lon, lat, np.clip(v, -59.9, 59.9), DEP_L, DEP_C); city_values(m, lon, lat, v, "{:+.0f}")
+            lab = ["More than 30 below", "20 to 30 below", "15 to 20 below", "10 to 15 below", "5 to 10 below", "Within 5 of normal", "5 to 10 above", "10 to 15 above", "15 to 20 above", "20 to 30 above", "More than 30 above"]
+            m.legend("Departure (°F)", list(zip(lab, DEP_C))[::-1], o.note); src = "National Weather Service forecast (NDFD); normals from NOAA nClimGrid, 1991–2020"
+        else:
+            v = hi if kind == "high" else lo; lv = list(range(-40, 121, 10))
+            m = Map(f"{date}: {what}", "Forecast daytime high" if kind == "high" else "Forecast morning low", o.region, bool(FIX))
+            m.contour(lon, lat, np.clip(v, -39.9, 119.9), lv, TEMP_C); city_values(m, lon, lat, v)
+            m.legend("Temperature (°F)", [(f"{a} to {a + 10}", c) for a, c in zip(lv, TEMP_C) if a + 10 > np.nanmin(v) and a < np.nanmax(v)][::-1], o.note)
+            src = "National Weather Service gridded forecast (NDFD)"
+        m.sites(o.site); m.save(o.out, src, stamp(run_t))
+    return run
+
+
+# ------------------------------------------------------------------ jet stream
+GFS = "https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.{0:%Y%m%d}/{0:%H}/atmos/gfs.t{0:%H}z.pgrb2.0p50.f{1:03d}"
+JET_L, JET_C = [80, 100, 120, 140, 160, 180, 400], ["#d5e9f2", "#a0cde2", "#5fa6cc", "#3173ab", "#5a3f98", "#a12f77"]
+
+
+def jet(n):
+    """250 mb winds at 18Z from the NOAA GFS model, for the n-th day from the next 18Z."""
+    def run(o):
+        from scipy.ndimage import map_coordinates, gaussian_filter
+        from pyproj import Transformer
+        now = datetime.now(timezone.utc); t = now.replace(hour=18, minute=0, second=0, microsecond=0)
+        if now - t > timedelta(hours=2):
+            t += timedelta(days=1)
+        t += timedelta(days=n - 1); c0 = (now - timedelta(hours=4)).replace(minute=0, second=0, microsecond=0); c0 -= timedelta(hours=c0.hour % 6); err = None
+        for back in range(0, 25, 6):
+            cyc = c0 - timedelta(hours=back); url = GFS.format(cyc, int((t - cyc).total_seconds() // 3600))
+            try:
+                idx = [x.split(":") for x in get(url + ".idx", "gfs.idx").decode().splitlines()]
+                uv = []
+                for var in ("UGRD", "VGRD"):
+                    i = next(i for i, x in enumerate(idx) if x[3] == var and x[4] == "250 mb")
+                    uv.append(read_grib(get(url, f"gfs_{var}.grb2", f"{idx[i][1]}-{int(idx[i + 1][1]) - 1}"))[1][0])
+                break
+            except (NoData, StopIteration, IndexError) as e:
+                err = e
+        else:
+            raise NoData(f"Jet stream: no GFS forecast for {t:%B %-d} ({err})")
+        if uv[0][1] != t and not FIX:
+            raise NoData(f"Jet stream: file is for {stamp(uv[0][1])}, not {stamp(t)}")
+        u, v = (x[2] * 2.23694 for x in uv)                                # m/s to mph, rows from 90N, columns from 0E
+        local = t.astimezone(CT); o.title = f"{local:%A, %B %-d}: Jet stream"
+        m = Map(f"{local:%A, %B %-d}: Jet Stream", f"Winds near 34,000 feet (250 mb), {local:%-I %p} CT", o.region, bool(FIX))
+        x0, y0, x1, y1 = m.ext; X, Y = np.meshgrid(np.linspace(x0, x1, 260), np.linspace(y0, y1, 150))
+        inv = Transformer.from_crs("EPSG:5070", "EPSG:4326", always_xy=True); lon, lat = inv.transform(X, Y)
+        at = lambda g: map_coordinates(np.hstack([g, g[:, :1]]), [(90 - lat) * 2, (lon % 360) * 2], order=1)
+        U, V = at(u), at(v); sp = gaussian_filter(np.hypot(U, V), 1)
+        if not 60 < np.hypot(u, v).max() < 330:
+            raise NoData(f"Jet stream: peak wind of {np.hypot(u, v).max():.0f} mph looks wrong")
+        # turn east/north winds into map directions
+        from basemap import T
+        e = .05; ex, ey = T.transform(lon + e / np.cos(np.radians(lat)), lat); nx, ny = T.transform(lon, lat + e)
+        ux, uy, vx, vy = ex - X, ey - Y, nx - X, ny - Y; su, sv = np.hypot(ux, uy), np.hypot(vx, vy)
+        mx, my = U * ux / su + V * vx / sv, U * uy / su + V * vy / sv
+        m.ax.contourf(X, Y, np.minimum(sp, 399), levels=JET_L, colors=JET_C, zorder=3, alpha=.9)
+        weak = sp < 70
+        m.ax.streamplot(X, Y, np.ma.array(mx, mask=weak), np.ma.array(my, mask=weak), color=INK, linewidth=np.clip(sp / 75, .8, 2.4), density=(1.5, 1.0), arrowsize=1.7, arrowstyle="-|>", zorder=8, broken_streamlines=False) if (~weak).sum() > 50 else m.text(-97, 39.5, "No strong jet over the U.S.", fontsize=20, color="#5a6b80")
+        m.ax.set_xlim(x0, x1); m.ax.set_ylim(y0, y1)
+        m.legend("Wind speed (mph)", [(f"{a} – {b}" if b < 400 else f"{a}+", c) for a, b, c in zip(JET_L, JET_L[1:], JET_C)][::-1], o.note)
+        m.sites(o.site); m.save(o.out, "NOAA Global Forecast System (GFS)", stamp(cyc))
     return run
 
 
@@ -744,7 +855,6 @@ MAPS = {  # key: (section, title, function)
  "gust3": ("Hazards", "Peak wind gusts", total("ds.wgust.bin", "Peak Wind Gusts", GUST_L, GUST_C, 2.23694, "miles per hour", "max")),
  "qpf1": ("Rain", "Rainfall forecast, day 1", qpf(1, "Rainfall Forecast, Day 1", "qpf1", 0.25)), "qpf3": ("Rain", "Rainfall forecast, 3 days", qpf(9, "Rainfall Forecast, Next 3 Days", "qpf3", 0.5)),
  "qpf7": ("Rain", "Rainfall forecast, 7 days", qpf(11, "Rainfall Forecast, Next 7 Days", "qpf7", 1)),
- "high1": ("Temperature", "Next high temperatures", temps("ds.maxt.bin", 0, "Forecast High Temperatures")), "low1": ("Temperature", "Next low temperatures", temps("ds.mint.bin", 0, "Forecast Low Temperatures")),
  "snow3": ("Snow", "Snowfall forecast, next 3 days", total("ds.snow.bin", "Snowfall Forecast, Next 3 Days", SNOW_L, SNOW_C, 39.3701, "inches", "sum", ("{:.1f}", .1))),
  "ice3": ("Snow", "Ice forecast", total("ds.iceaccum.bin", "Ice Accumulation Forecast", ICE_L, ICE_C, .0393701, "inches", "sum")), 
  "sf24": ("Snow", "24-hour snowfall", snowfall("24h")), "sf48": ("Snow", "48-hour snowfall", snowfall("48h")), "sf72": ("Snow", "72-hour snowfall", snowfall("72h")), "sfseason": ("Snow", "Season snowfall", snowfall("season")),
@@ -756,6 +866,8 @@ MAPS = {  # key: (section, title, function)
  "drought": ("Drought", "U.S. Drought Monitor", drought), "drought_month": ("Drought", "Monthly drought outlook", drought_outlook(1, "Monthly Drought Outlook", 35, "dom")),
  "drought_season": ("Drought", "Seasonal drought outlook", drought_outlook(4, "Seasonal Drought Outlook", 35, "dos")),
  **{f"chart{n}": ("Forecast", f"National forecast, day {n}", chart_ext(n)) for n in (4, 5, 6, 7)},
+ **{f"{k}{n}": ("Temperature", f"{t}, day {n}", temps(k, n)) for k, t in (("high", "High temperature"), ("low", "Low temperature"), ("dep", "Temperature departure")) for n in range(1, 8)},
+ **{f"jet{n}": ("Jet Stream", f"Jet stream, day {n}", jet(n)) for n in range(1, 8)},
  "rivers": ("Water", "River conditions now", rivers), "rivers_fcst": ("Water", "Highest river level forecast", lambda o: rivers(o, 15, "Highest River Level Forecast", "Peak category in the current National Weather Service river forecasts")),
  "t610": ("Climate", "6–10 day temperature", cpc("cpc_6_10_day_outlk", 0, 1, "6–10 Day Temperature Outlook", 48, "t610")), "p610": ("Climate", "6–10 day precipitation", cpc("cpc_6_10_day_outlk", 1, 0, "6–10 Day Precipitation Outlook", 48, "p610")),
  "t814": ("Climate", "8–14 day temperature", cpc("cpc_8_14_day_outlk", 0, 1, "8–14 Day Temperature Outlook", 48, "t814")), "p814": ("Climate", "8–14 day precipitation", cpc("cpc_8_14_day_outlk", 1, 0, "8–14 Day Precipitation Outlook", 48, "p814")),
@@ -764,14 +876,18 @@ MAPS = {  # key: (section, title, function)
 }
 
 ALSO = {"wssi3": ["Snow"]}      # maps that appear under a second tab
-SECTIONS = ["Forecast", "Hazards", "Rain", "Snow", "Winter", "Temperature", "Drought", "Water", "Climate"]
+SECTIONS = ["Forecast", "Jet Stream", "Hazards", "Rain", "Snow", "Winter", "Temperature", "Drought", "Water", "Climate"]
 MAPS = dict(sorted(MAPS.items(), key=lambda kv: SECTIONS.index(kv[1][0])))
 
 
 
 def source_name(k):
     """Short source line for the web page."""
-    for name, keys in (("National Weather Service", "alerts winter_alerts gust3 snow3 ice3 high1 low1"), ("U.S. Drought Monitor", "drought"), ("NOAA National Water Prediction Service", "rivers rivers_fcst"),
+    if k.startswith("jet"):
+        return "NOAA Global Forecast System"
+    if re.match(r"(high|low|dep)\d", k):
+        return "National Weather Service" + (", NOAA normals" if k[0] == "d" else "")
+    for name, keys in (("National Weather Service", "alerts winter_alerts gust3 snow3 ice3"), ("U.S. Drought Monitor", "drought"), ("NOAA National Water Prediction Service", "rivers rivers_fcst"),
                        ("NOAA NOHRSC", "sf24 sf48 sf72 sfseason depth swe melt"), ("NOAA Regional Climate Centers", "snowdep"), ("NOAA Weather Prediction Center", "chart1 chart2 chart3 chart4 chart5 chart6 chart7 qpf1 qpf3 qpf7 winter wssi1 wssi2 wssi3")):
         if k in keys.split():
             return name
@@ -791,7 +907,9 @@ def draw_job(job):
         sec, title, fn = MAPS[k]; r = {"section": sec, "title": title, "source": source_name(k), "also": ALSO.get(k, []), "ok": True}
         o = argparse.Namespace(out=os.path.join(folder, k + ".png"), region=None, site=[], note=[]); t0 = time.time()
         try:
-            fn(o); r["updated"] = built
+            fn(o); r["updated"] = built; r["title"] = getattr(o, "title", title)
+        except Skip:
+            print("SKIP", k); continue
         except Exception as e:
             r.update(ok=False, error=f"{type(e).__name__}: {e}"[:300])
         print("OK  " if r["ok"] else "FAIL", k, r.get("error", ""), f"({time.time() - t0:.0f}s)", flush=True); out.append((k, r))
@@ -812,16 +930,19 @@ def main():
         if o.map not in MAPS: raise SystemExit(f"Unknown map '{o.map}'. Run: bwo_map.py list")
         try:
             MAPS[o.map][2](o)
+        except Skip:
+            print("NOT DRAWN: that day is past the end of the forecast", file=sys.stderr); return 2
         except NoData as e:
             print(f"NOT DRAWN: {e}", file=sys.stderr); return 2
         print("saved", o.out); return 0
     os.makedirs(o.out, exist_ok=True); folder = o.out; st = {"built": datetime.now(timezone.utc).isoformat(), "maps": {}}
-    # draw several at once; the three SNODAS maps share one large download, so keep them together
-    same = ["depth", "swe", "melt"]; jobs = [same] + [[k] for k in MAPS if k not in same]
+    # draw several at once; maps that share large downloads stay together
+    groups = [["depth", "swe", "melt"]] + [[f"{k}{n}" for n in range(1, 8)] for k in ("high", "low", "dep")]
+    jobs = groups + [[k] for k in MAPS if not any(k in g for g in groups)]
     from concurrent.futures import ProcessPoolExecutor
     with ProcessPoolExecutor(max_workers=4) as ex:
         res = dict(x for part in ex.map(draw_job, [(j, folder, st["built"]) for j in jobs]) for x in part)
-    st["maps"] = {k: res[k] for k in MAPS}
+    st["maps"] = {k: res[k] for k in MAPS if k in res}
     json.dump(st, open(os.path.join(folder, "status.json"), "w"), indent=1)
     return 0 if all(r["ok"] for r in st["maps"].values()) else 1
 
