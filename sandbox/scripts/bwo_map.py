@@ -328,6 +328,8 @@ def normals(d, lon, lat):
 DEP_L = [-60, -30, -20, -15, -10, -5, 5, 10, 15, 20, 30, 60]
 DEP_C = ["#2a1a5e", "#173f7a", "#2f6cab", "#5f9bcd", "#a3c8e6", "#eef0f2", "#f9d3b0", "#f0a36b", "#dd6b3a", "#b93a1f", "#7a1611"]
 
+DEP_LAB = ["More than 30 below", "20 to 30 below", "15 to 20 below", "10 to 15 below", "5 to 10 below", "Within 5 of normal", "5 to 10 above", "10 to 15 above", "15 to 20 above", "20 to 30 above", "More than 30 above"]
+
 
 def temps(kind, n):
     def run(o):
@@ -345,8 +347,7 @@ def temps(kind, n):
                 raise NoData(f"Departure for {d}: values look wrong (average {np.nanmean(v):.0f})")
             m = Map(f"{date}: {what}", "Average of the high and low, compared with the 1991–2020 normal", o.region, bool(FIX))
             m.contour(lon, lat, np.clip(v, -59.9, 59.9), DEP_L, DEP_C); city_values(m, lon, lat, v, "{:+.0f}")
-            lab = ["More than 30 below", "20 to 30 below", "15 to 20 below", "10 to 15 below", "5 to 10 below", "Within 5 of normal", "5 to 10 above", "10 to 15 above", "15 to 20 above", "20 to 30 above", "More than 30 above"]
-            m.legend("Departure (°F)", list(zip(lab, DEP_C))[::-1], o.note); src = "National Weather Service forecast (NDFD); normals from NOAA nClimGrid, 1991–2020"
+            m.legend("Departure (°F)", list(zip(DEP_LAB, DEP_C))[::-1], o.note); src = "National Weather Service forecast (NDFD); normals from NOAA nClimGrid, 1991–2020"
         else:
             v = hi if kind == "high" else lo; lv = list(range(-40, 121, 10))
             m = Map(f"{date}: {what}", "Forecast daytime high" if kind == "high" else "Forecast morning low", o.region, bool(FIX))
@@ -354,6 +355,137 @@ def temps(kind, n):
             m.legend("Temperature (°F)", [(f"{a} to {a + 10}", c) for a, c in zip(lv, TEMP_C) if a + 10 > np.nanmin(v) and a < np.nanmax(v)][::-1], o.note)
             src = "National Weather Service gridded forecast (NDFD)"
         m.sites(o.site); m.save(o.out, src, stamp(run_t))
+    return run
+
+
+# ------------------------------------------------------------------ station maps: current conditions and the past 7 days
+def surface(m, pts, smooth):
+    """Fill the space between stations: [(lon, lat, value)] -> map grid X, Y, values."""
+    from basemap import T
+    from scipy.interpolate import griddata
+    from scipy.ndimage import gaussian_filter
+    a = np.array(pts); x, y = T.transform(a[:, 0], a[:, 1]); x0, y0, x1, y1 = m.ext
+    X, Y = np.meshgrid(np.linspace(x0, x1, 420), np.linspace(y0, y1, 250)); q = np.column_stack([x, y])
+    z = griddata(q, a[:, 2], (X, Y), "linear"); z = np.where(np.isfinite(z), z, griddata(q, a[:, 2], (X, Y), "nearest"))
+    return X, Y, gaussian_filter(z, smooth)
+
+
+def drop_bad(pts, limit):
+    """Remove stations far from the middle value of their 10 nearest neighbors (broken sensors)."""
+    from basemap import T
+    from scipy.spatial import cKDTree
+    a = np.array(pts); q = np.column_stack(T.transform(a[:, 0], a[:, 1])); _, i = cKDTree(q).query(q, k=11)
+    return [tuple(p) for p, n in zip(a, i) if abs(p[2] - np.median(a[n[1:], 2])) <= limit]
+
+
+def station_values(m, pts, fmt):
+    """Print station values, evenly thinned."""
+    from basemap import T
+    from shapely.geometry import Point
+    done, w = [], m.ext[2] - m.ext[0]; land = m.land.buffer(8000)
+    x0, y0, x1, y1 = m.ext; xy = [(*T.transform(p[0], p[1]), p) for p in pts]
+    for gy in np.arange(y0, y1, w * .048):                          # one station nearest each point of an even grid
+        for gx in np.arange(x0, x1, w * .056):
+            c = min(xy, key=lambda t: (t[0] - gx) ** 2 + (t[1] - gy) ** 2)
+            if np.hypot(c[0] - gx, c[1] - gy) < w * .03 and land.contains(Point(c[0], c[1])) and not any(abs(c[0] - a) < w * .04 and abs(c[1] - b) < w * .032 for a, b in done):
+                done.append((c[0], c[1])); v = fmt.format(c[2][2]); m.ax.text(c[0], c[1], "0" if v in ("-0", "+0") else v, fontsize=12, weight="bold", color=INK, ha="center", va="center", path_effects=m._halo(3), zorder=12)
+
+
+def metars():
+    """Latest airport observations (NWS Aviation Weather Center), lower 48, from the past 90 minutes."""
+    import csv, gzip, io
+    txt = gzip.decompress(get("https://aviationweather.gov/data/cache/metars.cache.csv.gz", "metars.csv.gz")).decode("utf8", "replace"); txt = txt[txt.index("raw_text,"):]
+    out, now = [], datetime.now(timezone.utc); num = lambda v: float(v) if v not in (None, "") else None
+    for row in csv.DictReader(io.StringIO(txt)):
+        try:
+            la, lo, t = float(row["latitude"]), float(row["longitude"]), datetime.fromisoformat(row["observation_time"].replace("Z", "+00:00"))
+        except (ValueError, KeyError, TypeError):
+            continue
+        if 24 < la < 50 and -126 < lo < -66 and now - t < timedelta(minutes=90):
+            c, d, w = num(row["temp_c"]), num(row["dewpoint_c"]), num(row["wind_speed_kt"])
+            out.append(dict(lon=lo, lat=la, t=t, temp=None if c is None else c * 1.8 + 32, dew=None if d is None else d * 1.8 + 32, wind=None if w is None else w * 1.15078, slp=num(row["sea_level_pressure_mb"])))
+    if len(out) < 600:
+        raise NoData(f"Airport observations: only {len(out)} current stations")
+    return out
+
+
+def feels(T_, dew, wind):
+    """NWS wind chill (50 F and below with wind) or heat index (80 F and above); otherwise the air temperature."""
+    if T_ is None or wind is None or dew is None:
+        return None
+    if T_ <= 50 and wind > 3:
+        return 35.74 + .6215 * T_ - 35.75 * wind ** .16 + .4275 * T_ * wind ** .16
+    if T_ >= 80:
+        c, d = (T_ - 32) / 1.8, (dew - 32) / 1.8; R = 100 * np.exp(17.625 * d / (243.04 + d)) / np.exp(17.625 * c / (243.04 + c))
+        if R >= 40:
+            return -42.379 + 2.04901523 * T_ + 10.14333127 * R - .22475541 * T_ * R - .00683783 * T_ ** 2 - .05481717 * R ** 2 + .00122874 * T_ ** 2 * R + .00085282 * T_ * R ** 2 - .00000199 * T_ ** 2 * R ** 2
+    return T_
+
+
+DEW_C = ["#6b4a1f", "#8f6a35", "#b48d57", "#d3b88a", "#ead9b8", "#f1ecd9", "#d8ebd0", "#aed7a8", "#79bd86", "#43996a", "#1f7a6b", "#0f5568"]
+
+
+def now_map(kind):
+    def run(o):
+        ob = metars(); t = max(x["t"] for x in ob); t = min(t, datetime.now(timezone.utc))
+        title = {"temp": "Current Temperature", "dew": "Current Dew Point", "feels": "Current Feels-Like Temperature", "slp": "Current Sea-Level Pressure"}[kind]
+        val = (lambda x: feels(x["temp"], x["dew"], x["wind"])) if kind == "feels" else lambda x: x[kind]
+        pts = [(x["lon"], x["lat"], val(x)) for x in ob if val(x) is not None]
+        pts = drop_bad(pts, 8 if kind == "slp" else 22)
+        if len(pts) < 250:
+            raise NoData(f"{title}: only {len(pts)} stations")
+        m = Map(title, f"Observed near {stamp(t)}", o.region, bool(FIX)); X, Y, Z = surface(m, pts, 5 if kind == "slp" else 1.6)
+        if kind == "slp":
+            lv = list(range(960, 1064, 4)); cmap = matplotlib_ramp(["#5b3a94", "#4183be", "#b9d8ea", "#f4f5f6", "#fbe0b8", "#ee9f57", "#b9471f"], len(lv) - 1)
+            cf = m.ax.contourf(X, Y, np.clip(Z, 960.1, 1059.9), levels=lv, colors=cmap, zorder=3, alpha=.85); cf.set_clip_path(m.clip)
+            cl = m.ax.contour(X, Y, Z, levels=lv, colors=INK, linewidths=1.3, zorder=7); cl.set_clip_path(m.clip)
+            for tx in m.ax.clabel(cl, fmt="%d", fontsize=11.5, inline=True):
+                tx.set_path_effects(m._halo(3)); tx.set_fontweight("bold"); tx.set_clip_path(m.clip)
+            m.legend("Pressure (mb)", [(f"{a} – {a + 4}", c) for a, c in zip(lv, cmap) if a + 4 > Z.min() and a < Z.max()][::-1], o.note)
+        else:
+            if kind == "dew":
+                lv, cols = [-40, 0, 10, 20, 30, 40, 50, 55, 60, 65, 70, 75, 90], DEW_C
+            else:
+                lv, cols = list(range(-40, 121, 10)), TEMP_C
+            cf = m.ax.contourf(X, Y, np.clip(Z, lv[0] + .1, lv[-1] - .1), levels=lv, colors=cols, zorder=3); cf.set_clip_path(m.clip); station_values(m, pts, "{:.0f}")
+            m.legend({"dew": "Dew point (°F)", "feels": "Feels like (°F)"}.get(kind, "Temperature (°F)"), [(f"{a} to {b}", c) for a, b, c in zip(lv, lv[1:], cols) if b > Z.min() and a < Z.max()][::-1], o.note)
+        m.ax.set_xlim(m.ext[0], m.ext[2]); m.ax.set_ylim(m.ext[1], m.ext[3])
+        m.sites(o.site); m.save(o.out, "National Weather Service airport observations; colors are estimated between stations", stamp(t))
+    return run
+
+
+def matplotlib_ramp(cols, n):
+    from matplotlib.colors import LinearSegmentedColormap, to_hex
+    c = LinearSegmentedColormap.from_list("r", cols); return [to_hex(c(i / (n - 1))) for i in range(n)]
+
+
+def past7(kind):
+    """Past 7 days at climate stations (NOAA Regional Climate Centers): departure from normal, or the lowest low."""
+    def run(o):
+        states = "AL AZ AR CA CO CT DE DC FL GA ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY"
+        el = {"name": "avgt", "interval": "dly", "duration": 7, "reduce": "mean", "normal": "departure", "maxmissing": 1} if kind == "dep" else {"name": "mint", "interval": "dly", "duration": 7, "reduce": "min", "maxmissing": 1}
+        pts = []
+        for back in (1, 2):
+            d = (datetime.now(CT) - timedelta(days=back)).date(); q = {"state": states.replace(" ", ","), "sdate": f"{d}", "edate": f"{d}", "meta": "ll", "elems": [el]}; pts = []
+            for x in json.loads(get("https://data.rcc-acis.org/MultiStnData?params=" + urllib.parse.quote(json.dumps(q)), f"acis7_{kind}.json")).get("data", []):
+                try:
+                    v = x["data"][0]; v = v[0] if isinstance(v, list) else v; pts.append((*x["meta"]["ll"], float(v)))
+                except (ValueError, KeyError, TypeError, IndexError):
+                    pass
+            if len(pts) > 1500:
+                break
+        if len(pts) < 1000:
+            raise NoData(f"Past 7 days: only {len(pts)} stations reported")
+        pts = drop_bad(pts, 10 if kind == "dep" else 18); span_ = f"{d - timedelta(days=6):%B %-d} – {d:%B %-d, %Y}"
+        m = Map("Temperature Departure, Past 7 Days" if kind == "dep" else "Lowest Temperature, Past 7 Days", span_, o.region, bool(FIX)); X, Y, Z = surface(m, pts, 2.2)
+        lv, cols = (DEP_L, DEP_C) if kind == "dep" else (list(range(-40, 121, 10)), TEMP_C)
+        cf = m.ax.contourf(X, Y, np.clip(Z, lv[0] + .1, lv[-1] - .1), levels=lv, colors=cols, zorder=3); cf.set_clip_path(m.clip); station_values(m, pts, "{:+.0f}" if kind == "dep" else "{:.0f}")
+        if kind == "dep":
+            m.legend("Departure (°F)", list(zip(DEP_LAB, cols))[::-1], o.note)
+        else:
+            m.legend("Lowest temperature (°F)", [(f"{a} to {b}", c) for a, b, c in zip(lv, lv[1:], cols) if b > Z.min() and a < Z.max()][::-1], o.note)
+        m.ax.set_xlim(m.ext[0], m.ext[2]); m.ax.set_ylim(m.ext[1], m.ext[3])
+        m.sites(o.site); m.save(o.out, "NOAA Regional Climate Centers (ACIS) stations" + ("; normals 1991–2020" if kind == "dep" else "") + "; colors are estimated between stations", None)
     return run
 
 
@@ -866,7 +998,10 @@ MAPS = {  # key: (section, title, function)
  "drought": ("Drought", "U.S. Drought Monitor", drought), "drought_month": ("Drought", "Monthly drought outlook", drought_outlook(1, "Monthly Drought Outlook", 35, "dom")),
  "drought_season": ("Drought", "Seasonal drought outlook", drought_outlook(4, "Seasonal Drought Outlook", 35, "dos")),
  **{f"chart{n}": ("Forecast", f"National forecast, day {n}", chart_ext(n)) for n in (4, 5, 6, 7)},
+ "now_slp": ("Now", "Current sea-level pressure", now_map("slp")), "now_dew": ("Now", "Current dew point", now_map("dew")),
+ "now_temp": ("Temperature", "Current temperature", now_map("temp")), "now_feels": ("Winter", "Current feels-like temperature", now_map("feels")),
  **{f"{k}{n}": ("Temperature", f"{t}, day {n}", temps(k, n)) for k, t in (("high", "High temperature"), ("low", "Low temperature"), ("dep", "Temperature departure")) for n in range(1, 8)},
+ "past7_dep": ("Temperature", "Temperature departure, past 7 days", past7("dep")), "past7_min": ("Temperature", "Lowest temperature, past 7 days", past7("min")),
  **{f"jet{n}": ("Jet Stream", f"Jet stream, day {n}", jet(n)) for n in range(1, 8)},
  "rivers": ("Water", "River conditions now", rivers), "rivers_fcst": ("Water", "Highest river level forecast", lambda o: rivers(o, 15, "Highest River Level Forecast", "Peak category in the current National Weather Service river forecasts")),
  "t610": ("Climate", "6–10 day temperature", cpc("cpc_6_10_day_outlk", 0, 1, "6–10 Day Temperature Outlook", 48, "t610")), "p610": ("Climate", "6–10 day precipitation", cpc("cpc_6_10_day_outlk", 1, 0, "6–10 Day Precipitation Outlook", 48, "p610")),
@@ -875,14 +1010,18 @@ MAPS = {  # key: (section, title, function)
  "tseason": ("Climate", "Seasonal temperature", cpc("cpc_sea_temp_outlk", 0, 1, "Seasonal Temperature Outlook", 840, "tseason")), "pseason": ("Climate", "Seasonal precipitation", cpc("cpc_sea_precip_outlk", 0, 0, "Seasonal Precipitation Outlook", 840, "pseason")),
 }
 
-ALSO = {"wssi3": ["Snow"]}      # maps that appear under a second tab
-SECTIONS = ["Forecast", "Jet Stream", "Hazards", "Rain", "Snow", "Winter", "Temperature", "Drought", "Water", "Climate"]
+ALSO = {"wssi3": ["Snow"], "now_temp": ["Now"], "now_feels": ["Now"]}      # maps that appear under a second tab
+SECTIONS = ["Now", "Forecast", "Jet Stream", "Hazards", "Rain", "Snow", "Winter", "Temperature", "Drought", "Water", "Climate"]
 MAPS = dict(sorted(MAPS.items(), key=lambda kv: SECTIONS.index(kv[1][0])))
 
 
 
 def source_name(k):
     """Short source line for the web page."""
+    if k.startswith("now"):
+        return "National Weather Service"
+    if k.startswith("past7"):
+        return "NOAA Regional Climate Centers"
     if k.startswith("jet"):
         return "NOAA Global Forecast System"
     if re.match(r"(high|low|dep)\d", k):
@@ -919,7 +1058,7 @@ def draw_job(job):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("map"); ap.add_argument("-o", "--out", default="map.png"); ap.add_argument("--region"); ap.add_argument("--site", action="append", type=site, default=[])
-    ap.add_argument("--note", action="append", default=[]); ap.add_argument("--spec")
+    ap.add_argument("--note", action="append", default=[]); ap.add_argument("--spec"); ap.add_argument("--only", help="with all: draw only keys starting with this")
     o = ap.parse_args()
     if o.map == "list":
         for k, (s, t, _) in MAPS.items(): print(f"{k:15} {s:28} {t}")
@@ -939,6 +1078,9 @@ def main():
     # draw several at once; maps that share large downloads stay together
     groups = [["depth", "swe", "melt"]] + [[f"{k}{n}" for n in range(1, 8)] for k in ("high", "low", "dep")]
     jobs = groups + [[k] for k in MAPS if not any(k in g for g in groups)]
+    if o.only:
+        jobs = [[k] for k in MAPS if k.startswith(o.only)]; st["only"] = o.only
+    st["order"] = list(MAPS)
     from concurrent.futures import ProcessPoolExecutor
     with ProcessPoolExecutor(max_workers=4) as ex:
         res = dict(x for part in ex.map(draw_job, [(j, folder, st["built"]) for j in jobs]) for x in part)

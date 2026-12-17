@@ -9,7 +9,12 @@ on:
     - cron: "30 2 * * *"          # CST
     - cron: "20 10,16,21 * * *"   # CDT
     - cron: "30 1 * * *"          # CDT
+    - cron: "50 * * * *"          # every hour: current-conditions maps only
   workflow_dispatch:
+    inputs:
+      only:
+        description: Redraw only maps whose key starts with this (blank = all)
+        default: ''
   push:
     branches: [main, sandbox-maps-test]
     paths: [map_tv.png, map_forecast.png, 'sandbox/**']      # new weekly maps, or a change to the map code
@@ -21,6 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       run: ${{ steps.check.outputs.run }}
+      only: ${{ steps.check.outputs.only }}
     steps:
       - id: check
         env:
@@ -29,6 +35,7 @@ jobs:
         run: |
           RUN=true
           if [ "$EVENT" = "schedule" ]; then
+            if [ "$LINE" = "50 * * * *" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; echo "only=now" >> "$GITHUB_OUTPUT"; exit 0; fi
             case "$LINE" in "20 11,17,22 * * *"|"30 2 * * *") WANT=CST ;; *) WANT=CDT ;; esac
             if [ "$(TZ=America/Chicago date +%Z)" != "$WANT" ]; then RUN=false; fi
           fi
@@ -46,7 +53,9 @@ jobs:
       - id: draw
         name: Draw the maps
         continue-on-error: true
-        run: python sandbox/scripts/bwo_map.py all -o out
+        env:
+          ONLY: ${{ inputs.only || needs.gate.outputs.only }}
+        run: python sandbox/scripts/bwo_map.py all -o out ${ONLY:+--only "$ONLY"}
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

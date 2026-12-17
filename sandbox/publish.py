@@ -12,6 +12,13 @@ for k, m in st["maps"].items():
             shutil.copy(f"{old}/{k}.png", f"{new}/{k}.png"); m["updated"] = prev.get(k, {}).get("updated"); m["title"] = prev.get(k, {}).get("title", m["title"]); m["kept_previous"] = True
         print(f"::warning::{m['title']}: {m['error']}" + (" (previous map kept)" if m.get("kept_previous") else ""))
 
+# After an hourly run that redraws only some maps, bring every other map across unchanged, in the usual order.
+if st.get("only"):
+    for k, m in prev.items():
+        if k not in st["maps"] and os.path.exists(f"{old}/{k}.png"):
+            shutil.copy(f"{old}/{k}.png", f"{new}/{k}.png"); st["maps"][k] = m
+    st["maps"] = {k: st["maps"][k] for k in [*st["order"], *st["maps"]] if k in st["maps"]}
+
 # The two weekly TV-style maps are made by a separate task and saved in this repository; show them on the Forecast tab.
 import urllib.request
 for k, f, title in (("week_ahead", "map_forecast.png", "This week's significant weather"), ("week_past", "map_tv.png", "Last week's significant weather")):
