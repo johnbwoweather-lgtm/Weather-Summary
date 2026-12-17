@@ -1,0 +1,58 @@
+name: Sandbox maps
+# Draws every Blue Water Outlook sandbox map from NOAA data and puts the images on the "sandbox-maps" branch,
+# which the bwoweather.com/sandbox page shows. No API key needed.
+on:
+  schedule:
+    # 5:20 AM, 11:20 AM, 4:20 PM and 8:30 PM Central. GitHub uses UTC, so there is a winter (CST)
+    # and a summer (CDT) set; the "gate" job skips the set that doesn't match the season.
+    - cron: "20 11,17,22 * * *"   # CST
+    - cron: "30 2 * * *"          # CST
+    - cron: "20 10,16,21 * * *"   # CDT
+    - cron: "30 1 * * *"          # CDT
+  workflow_dispatch:
+  push:
+    branches: [sandbox-maps-test]
+permissions:
+  contents: write
+concurrency: sandbox-maps
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        env:
+          EVENT: ${{ github.event_name }}
+          LINE: ${{ github.event.schedule }}
+        run: |
+          RUN=true
+          if [ "$EVENT" = "schedule" ]; then
+            case "$LINE" in "20 11,17,22 * * *"|"30 2 * * *") WANT=CST ;; *) WANT=CDT ;; esac
+            if [ "$(TZ=America/Chicago date +%Z)" != "$WANT" ]; then RUN=false; fi
+          fi
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
+  build:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-inter && pip install -q matplotlib numpy pyproj shapely eccodes netCDF4
+      - id: draw
+        name: Draw the maps
+        continue-on-error: true
+        run: python sandbox/scripts/bwo_map.py all -o out
+      - name: Publish
+        run: |
+          git clone -q --depth 1 -b sandbox-maps "https://github.com/$GITHUB_REPOSITORY" old || mkdir -p old
+          python sandbox/publish.py out old
+          cd out && git init -q -b sandbox-maps && git add -A
+          git -c user.name="BWO Weather Bot" -c user.email="johnbwoweather-lgtm@users.noreply.github.com" commit -q -m "Sandbox maps $(TZ=America/Chicago date '+%F %H:%M CT')"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" sandbox-maps
+      - name: Flag maps that could not be drawn
+        if: steps.draw.outcome == 'failure'
+        run: echo "::error::Some maps could not be drawn. See the warnings above for which and why." && exit 1
