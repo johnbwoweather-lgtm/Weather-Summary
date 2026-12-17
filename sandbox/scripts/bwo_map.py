@@ -532,66 +532,115 @@ def winter(lid, title, key):
     return run
 
 
-COD = "https://tgftp.nws.noaa.gov/data/raw/fs/fsus02.kwbc.cod.srp.txt"
+CODED = "https://www.wpc.ncep.noaa.gov/basicwx/coded_srp.txt"
+FRONT_KEY = [("Cold front", "#1d4ed8", "line"), ("Warm front", "#d11f1f", "line"), ("Occluded front", "#7c3aed", "line"), ("Trough", "#9a5b13", "dash")]
 
 
-def coded_fronts(day_wanted):
-    """Highs, lows and fronts for 12Z on a date, from NOAA's coded surface front forecast (CODSRP)."""
-    txt = get(COD, "codsrp.txt").decode("utf8", "replace")
-    m = re.search(r"FSUS02 KWBC (\d{2})(\d{2})(\d{2})", txt)
-    now = datetime.now(timezone.utc)
-    at = lambda d, h, mi=0: min((x for x in (now + timedelta(days=k) for k in range(-3, 12)) if x.day == int(d)), key=lambda x: abs(x - now)).replace(hour=int(h), minute=int(mi), second=0, microsecond=0)
-    issued = at(*m.groups())
-    if now - issued > timedelta(hours=30):
-        raise NoData(f"Coded fronts: issued {stamp(issued)}, too old")
-    for head, body in re.findall(r"VALID (\d{6})Z(.*?)(?=\n[^\n]*VALID \d{6}Z|\$\$|\Z)", txt, re.S):
-        if head[2:] != "1200" or at(head[:2], 12).date() != day_wanted:
-            continue
-        out = {"fronts": [], "H": [], "L": []}; pt = lambda t: (-float(t[2:]), float(t[:2]))
-        for key, rest in re.findall(r"(HIGHS|LOWS|COLD|WARM|STNRY|OCFNT|TROF)\b((?:(?!HIGHS|LOWS|COLD|WARM|STNRY|OCFNT|TROF).)*)", body, re.S):
-            tok = re.findall(r"\b\d{3,5}\b", rest)
-            if key in ("HIGHS", "LOWS"):
-                out[key[0]] += [(int(a), *pt(b)) for a, b in zip(tok[::2], tok[1::2])]
-            elif len(tok) > 1:
-                out["fronts"].append(({"COLD": "cold", "WARM": "warm", "STNRY": "stationary", "OCFNT": "occluded", "TROF": "trough"}[key], smooth([pt(t) for t in tok])))
-        if out["fronts"]:
-            return out, issued
-    raise NoData(f"Coded fronts: no chart for {day_wanted:%B %-d}. Times in file: {' '.join(re.findall(r'VALID (\d{6})Z', txt))}")
+def coded_fronts(d):
+    """Highs, lows and fronts at 12Z on date d from NOAA's coded short-range fronts (reaches about 2 days)."""
+    txt = get(CODED, "coded_srp.txt").decode("utf8", "replace")
+    m = re.search(rf"VALID {d:%Y%m%d}1200Z(.*?)(?=SURFACE PROG VALID|\Z)", txt, re.S)
+    if not m:
+        raise NoData(f"Coded fronts: no chart for {d:%B %-d}")
+    out = {"fronts": [], "H": [], "L": []}; pt = lambda t: (-int(t[3:]) / 10, int(t[:3]) / 10); key = None; groups = []
+    for tok in m.group(1).split():
+        if tok.isalpha():
+            groups.append((tok, []))
+        elif groups:
+            groups[-1][1].append(tok)
+    kinds = {"COLD": "cold", "WARM": "warm", "STNRY": "stationary", "OCFNT": "occluded", "TROF": "trough"}
+    for key, tok in groups:
+        if key in ("HIGHS", "LOWS"):
+            out[key[0]] += [pt(b) for b in tok[1::2] if len(b) >= 6]
+        elif key in kinds and len(tok) > 1:
+            out["fronts"].append((kinds[key], [pt(t) for t in tok if len(t) >= 6]))
+    if not out["fronts"]:
+        raise NoData(f"Coded fronts: none listed for {d:%B %-d}")
+    return out
 
 
-def smooth(p):
-    """Round the corners of a front given only to the nearest degree."""
-    for _ in range(3):
-        q = [p[0]]
-        for a, b in zip(p, p[1:]):
-            q += [tuple(.75 * u + .25 * v for u, v in zip(a, b)), tuple(.25 * u + .75 * v for u, v in zip(a, b))]
-        p = q + [p[-1]]
-    return p
+def wpc_chart(name):
+    """WPC's day 3-7 front chart, published only as a picture: its valid date, issue time, front pixels by
+    color, and highs and lows. Stops if the date printed on it can't be read."""
+    import io, subprocess
+    from PIL import Image, ImageFilter
+    im = Image.open(io.BytesIO(get(f"https://www.wpc.ncep.noaa.gov/medr/{name}", name))).convert("RGB")
+    if im.size != (848, 638):
+        raise NoData(f"{name}: NOAA changed the picture's size")
+
+    def read(y0, y1):
+        c = im.convert("L").crop((20, y0, 285, y1)); c = c.resize((c.width * 6, c.height * 6), 3).filter(ImageFilter.GaussianBlur(2))
+        pad = Image.new("L", (c.width + 80, c.height + 80), 255); pad.paste(c, (40, 40))
+        with tempfile.NamedTemporaryFile(suffix=".png") as f:
+            pad.save(f.name); return subprocess.run(["tesseract", f.name, "-", "--psm", "7"], capture_output=True, text=True).stdout
+    txt = read(592, 604); m = re.search(r"12Z\s+([A-Z]{3})\s+([A-Z]{3})\s+(\d{1,2})\s+(\d{4})", txt)
+    try:
+        d = datetime.strptime(" ".join(m.groups()[1:]), "%b %d %Y").date(); assert d.strftime("%a").upper() == m.group(1)
+    except Exception:
+        raise NoData(f"{name}: couldn't read the valid date ({txt.strip()[:40]})")
+    a = np.array(im); a[540:, 700:] = 255; a[560:, :300] = 255
+    is_ = lambda c: (a == c).all(axis=2)
+    mask = {"#9a5b13": is_((255, 130, 71)), "#7c3aed": is_((145, 44, 238)), "#d11f1f": is_((255, 0, 0)), "#1d4ed8": is_((0, 0, 255))}
+    H = np.zeros((15, 14), bool); H[:, :4] = H[:, 10:] = H[5:9] = True
+    L = np.zeros((15, 14), bool); L[:, :4] = L[12:] = True
+    marks = []
+    for ch, g, col in (("H", H, "#1d4ed8"), ("L", L, "#d11f1f")):
+        k = mask[col]; win = np.lib.stride_tricks.sliding_window_view(k, g.shape)
+        on, off = (win & g).sum((2, 3)) / g.sum(), (win & ~g).sum((2, 3)) / (~g).sum(); score = np.where((on > .78) & (off < .45), on - off, 0)
+        while score.max() > 0:
+            y, x = np.unravel_index(score.argmax(), score.shape); marks.append((ch, x + 6.5, y + 7.0)); k[y:y + 15, x:x + 14] &= ~g
+            score[max(0, y - 10):y + 10, max(0, x - 10):x + 10] = 0
+    return d, mask, marks
+
+
+def chart_px_to_map(x, y):
+    """Pixels on the WPC chart to our map. The chart's projection was fitted to its state borders (error under 1 pixel)."""
+    from pyproj import Transformer
+    from basemap import T
+    back = Transformer.from_crs("+proj=stere +lat_0=90 +lat_ts=60 +lon_0=-103.007759 +R=6371200", "EPSG:4326", always_xy=True)
+    lon, lat = back.transform((np.asarray(x) - 382.621613) / 1.02574479e-4, (-293.460946 - np.asarray(y)) / 1.02574479e-4)
+    return T.transform(lon, lat)
 
 
 def chart_ext(n):
-    """Days 4-7: NOAA coded fronts over the NWS chance of precipitation."""
+    """Days 4-7: WPC's forecast fronts over the NWS chance of precipitation."""
     def run(o):
-        d = datetime.now(CT).date() + timedelta(days=n - 1); cf, issued = coded_fronts(d)
+        from scipy.ndimage import binary_closing, gaussian_filter
+        want = datetime.now(CT).date() + timedelta(days=n - 1); d = None
+        for c in "jklmn":                                  # WPC days 3 to 7
+            try:
+                d, mask, marks = wpc_chart(f"9{c}hwbg_conus.gif")
+            except NoData as e:
+                err = e; continue
+            if d == want:
+                break
+        if d != want:
+            raise NoData(f"National forecast: no WPC chart for {want:%A, %B %-d} yet")
         gs = []
         for part in ("VP.001-003/", "VP.004-007/"):
-            ll, out = read_grib(get(NDFD.replace("VP.001-003/", part) + "ds.pop12.bin", part[3:10] + "pop12.bin")); gs += out
+            ll, out = read_grib(get(NDFD.replace("VP.001-003/", part) + "ds.pop12.bin", part[3:10] + "_pop12.bin")); gs += out
         if datetime.now(timezone.utc) - max(x[0] for x in gs) > timedelta(hours=18):
             raise NoData("Chance of precipitation: forecast is too old")
         gs = [x for x in gs if (x[1] - timedelta(hours=6)).astimezone(CT).date() == d]      # 12-hour periods centered on this day
-        if not gs:
-            raise NoData(f"Chance of precipitation: nothing for {d:%B %-d}")
-        pop = np.nanmax(np.stack([x[2] for x in gs]), axis=0)
+        full = any((x[1] - timedelta(hours=6)).astimezone(CT).hour >= 9 for x in gs)         # includes the daytime half
         m = Map("National Forecast", f"{d:%A, %B %-d, %Y}", o.region, bool(FIX)); cols = ["#d9efd5", "#a6d8a4", "#5fb276", "#2b8459"]
-        m.contour(*ll, np.where(np.isfinite(pop), np.clip(pop, 0, 100), 0), [30, 50, 70, 90, 101], cols)
-        for kind, line in cf["fronts"]:
-            m.front(line, kind)
-        for k, c in (("H", "#1d4ed8"), ("L", "#d11f1f")):
-            for _, lo, la in cf[k]:
-                m.text(lo, la, k, fontsize=30, color=c, weight="bold", zorder=14)
-        m.legend("Chance of precipitation", [("90% or more", cols[3]), ("70–90%", cols[2]), ("50–70%", cols[1]), ("30–50%", cols[0]), ("Fronts at 6 AM CT" if datetime.now(CT).dst() == timedelta(0) else "Fronts at 7 AM CT", None, "group"),
-                  ("Cold front", "#1d4ed8", "line"), ("Warm front", "#d11f1f", "line"), ("Occluded front", "#7c3aed", "line"), ("Trough", "#9a5b13", "dash")], o.note)
-        m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center (fronts); National Weather Service (precipitation)", stamp(issued))
+        if full:
+            pop = np.nanmax(np.stack([x[2] for x in gs]), axis=0)
+            m.contour(*ll, np.where(np.isfinite(pop), np.clip(pop, 0, 100), 0), [30, 50, 70, 90, 101], cols)
+        X, Y = chart_px_to_map(*np.meshgrid((np.arange(848 * 3) + .5) / 3 - .5, (np.arange(638 * 3) + .5) / 3 - .5))
+        for i, (c, k) in enumerate(mask.items()):
+            if k.any():
+                k = k if i == 0 else k | binary_closing(k, np.ones((5, 5)))      # bridge 1-2 pixel gaps where other lines cross
+                z = gaussian_filter(np.kron(k.astype(float), np.ones((3, 3))), 2.1)
+                m.ax.contourf(X, Y, z, levels=[.27, 2], colors=[c], zorder=10 + i * .1)
+        for ch, x, y in marks:
+            mx, my = chart_px_to_map(x, y)
+            if m.ext[0] < mx < m.ext[2] and m.ext[1] < my < m.ext[3]:
+                m.ax.text(mx, my, ch, fontsize=30, weight="bold", ha="center", va="center", color="#1d4ed8" if ch == "H" else "#d11f1f", path_effects=m._halo(3.5), zorder=14)
+        m.ax.set_xlim(m.ext[0], m.ext[2]); m.ax.set_ylim(m.ext[1], m.ext[3])
+        rain = [("90% or more", cols[3]), ("70–90%", cols[2]), ("50–70%", cols[1]), ("30–50%", cols[0])] if full else [("Not yet available", "#f1f4f7")]
+        m.legend("Chance of precipitation", rain + [("Morning fronts", None, "group")] + FRONT_KEY, o.note)
+        m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center (fronts); National Weather Service (precipitation)", stamp(max(x[0] for x in gs)) if gs else None)
     return run
 
 
@@ -610,15 +659,24 @@ def chart(n):
         # NOAA empties these layers for a few minutes while reloading them, which would draw a partly blank
         # map. So read until two readings in a row agree and fronts are present.
         last = None
-        for attempt in range(5):
+        for attempt in range(3):
             got = {nm: layer(svc, ls[f"day {n} {nm}".lower()], f"chart{n}_" + re.sub(r"\W+", "_", nm.lower())) for nm in names}
             counts = [len(v) for v in got.values()]
             if got["Fronts"] and (counts == last or FIX):
                 break
-            last = counts; time.sleep(0 if FIX else 10 if got["Fronts"] else 40)
+            last = counts; time.sleep(0 if FIX else 10)
         else:
-            raise NoData(f"Forecast chart: day {n} is incomplete at NOAA right now {dict(zip(names, counts))}")
-        t = fresh([f for v in got.values() for f in v], 30, "Forecast chart")
+            # fronts missing for a long time: take them from NOAA's coded file if the precipitation areas are there
+            if counts != last or not any(got[k] for k in ("Rain", "Snow", "Mixed Precipitation", "Rain/Thunderstorms")):
+                raise NoData(f"Forecast chart: day {n} is incomplete at NOAA right now")
+            ds = [x for v in got.values() for f in v for x in re.findall(r"([A-Z][a-z]{2} \d{1,2} \d{4})", str(f["properties"].get("popupconte")))]
+            if not ds:
+                raise NoData(f"Forecast chart: day {n} has no valid date")
+            cf = coded_fronts(datetime.strptime(ds[0], "%b %d %Y").date())
+            mk = lambda g, feat: {"geometry": g, "properties": {"feat": feat, "popupconte": ds[0]}}
+            got["Fronts"] = [mk({"type": "LineString", "coordinates": c}, k) for k, c in cf["fronts"]]
+            got["Highs and Lows"] = [mk({"type": "Point", "coordinates": c}, w) for w, k in (("high", "H"), ("low", "L")) for c in cf[k]]
+        t = fresh([f for v in got.values() for f in v if f["properties"].get("idp_filedate")], 30, "Forecast chart")
         # the chart states its own valid date, e.g. "Cold Front Valid: Fri Morning Dec 18 2026"
         ds = [x for f in got["Fronts"] + got["Highs and Lows"] for x in re.findall(r"([A-Z][a-z]{2} \d{1,2} \d{4})", str(f["properties"].get("popupconte")))]
         if not ds:
@@ -641,7 +699,7 @@ def chart(n):
             h = str(f["properties"].get("feat", "")).lower().startswith("high")
             m.text(*f["geometry"]["coordinates"][:2], "H" if h else "L", fontsize=30, color="#1d4ed8" if h else "#d11f1f", weight="bold", zorder=14)
         items = [(l, c) for k, l, c in fills if got[k]] + [(l, c, "hatch") for k, l, c in hatch if got[k]]
-        items += [("Cold front", "#1d4ed8", "line"), ("Warm front", "#d11f1f", "line"), ("Occluded front", "#7c3aed", "line"), ("Trough", "#9a5b13", "dash")]
+        items += FRONT_KEY
         m.legend("Forecast", items, o.note); m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center", stamp(t))
     return run
 
