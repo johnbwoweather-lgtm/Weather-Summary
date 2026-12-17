@@ -532,6 +532,69 @@ def winter(lid, title, key):
     return run
 
 
+COD = "https://tgftp.nws.noaa.gov/data/raw/fs/fsus02.kwbc.cod.srp.txt"
+
+
+def coded_fronts(day_wanted):
+    """Highs, lows and fronts for 12Z on a date, from NOAA's coded surface front forecast (CODSRP)."""
+    txt = get(COD, "codsrp.txt").decode("utf8", "replace")
+    m = re.search(r"FSUS02 KWBC (\d{2})(\d{2})(\d{2})", txt)
+    now = datetime.now(timezone.utc)
+    at = lambda d, h, mi=0: min((x for x in (now + timedelta(days=k) for k in range(-3, 12)) if x.day == int(d)), key=lambda x: abs(x - now)).replace(hour=int(h), minute=int(mi), second=0, microsecond=0)
+    issued = at(*m.groups())
+    if now - issued > timedelta(hours=30):
+        raise NoData(f"Coded fronts: issued {stamp(issued)}, too old")
+    for head, body in re.findall(r"VALID (\d{6})Z(.*?)(?=\n[^\n]*VALID \d{6}Z|\$\$|\Z)", txt, re.S):
+        if head[2:] != "1200" or at(head[:2], 12).date() != day_wanted:
+            continue
+        out = {"fronts": [], "H": [], "L": []}; pt = lambda t: (-float(t[2:]), float(t[:2]))
+        for key, rest in re.findall(r"(HIGHS|LOWS|COLD|WARM|STNRY|OCFNT|TROF)\b((?:(?!HIGHS|LOWS|COLD|WARM|STNRY|OCFNT|TROF).)*)", body, re.S):
+            tok = re.findall(r"\b\d{3,5}\b", rest)
+            if key in ("HIGHS", "LOWS"):
+                out[key[0]] += [(int(a), *pt(b)) for a, b in zip(tok[::2], tok[1::2])]
+            elif len(tok) > 1:
+                out["fronts"].append(({"COLD": "cold", "WARM": "warm", "STNRY": "stationary", "OCFNT": "occluded", "TROF": "trough"}[key], smooth([pt(t) for t in tok])))
+        if out["fronts"]:
+            return out, issued
+    raise NoData(f"Coded fronts: no chart for {day_wanted:%B %-d}. Times in file: {' '.join(re.findall(r'VALID (\d{6})Z', txt))}")
+
+
+def smooth(p):
+    """Round the corners of a front given only to the nearest degree."""
+    for _ in range(3):
+        q = [p[0]]
+        for a, b in zip(p, p[1:]):
+            q += [tuple(.75 * u + .25 * v for u, v in zip(a, b)), tuple(.25 * u + .75 * v for u, v in zip(a, b))]
+        p = q + [p[-1]]
+    return p
+
+
+def chart_ext(n):
+    """Days 4-7: NOAA coded fronts over the NWS chance of precipitation."""
+    def run(o):
+        d = datetime.now(CT).date() + timedelta(days=n - 1); cf, issued = coded_fronts(d)
+        gs = []
+        for part in ("VP.001-003/", "VP.004-007/"):
+            ll, out = read_grib(get(NDFD.replace("VP.001-003/", part) + "ds.pop12.bin", part[3:10] + "pop12.bin")); gs += out
+        if datetime.now(timezone.utc) - max(x[0] for x in gs) > timedelta(hours=18):
+            raise NoData("Chance of precipitation: forecast is too old")
+        gs = [x for x in gs if (x[1] - timedelta(hours=6)).astimezone(CT).date() == d]      # 12-hour periods centered on this day
+        if not gs:
+            raise NoData(f"Chance of precipitation: nothing for {d:%B %-d}")
+        pop = np.nanmax(np.stack([x[2] for x in gs]), axis=0)
+        m = Map("National Forecast", f"{d:%A, %B %-d, %Y}", o.region, bool(FIX)); cols = ["#d9efd5", "#a6d8a4", "#5fb276", "#2b8459"]
+        m.contour(*ll, np.where(np.isfinite(pop), np.clip(pop, 0, 100), 0), [30, 50, 70, 90, 101], cols)
+        for kind, line in cf["fronts"]:
+            m.front(line, kind)
+        for k, c in (("H", "#1d4ed8"), ("L", "#d11f1f")):
+            for _, lo, la in cf[k]:
+                m.text(lo, la, k, fontsize=30, color=c, weight="bold", zorder=14)
+        m.legend("Chance of precipitation", [("90% or more", cols[3]), ("70–90%", cols[2]), ("50–70%", cols[1]), ("30–50%", cols[0]), ("Fronts at 6 AM CT" if datetime.now(CT).dst() == timedelta(0) else "Fronts at 7 AM CT", None, "group"),
+                  ("Cold front", "#1d4ed8", "line"), ("Warm front", "#d11f1f", "line"), ("Occluded front", "#7c3aed", "line"), ("Trough", "#9a5b13", "dash")], o.note)
+        m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center (fronts); National Weather Service (precipitation)", stamp(issued))
+    return run
+
+
 def chart(n):
     def run(o):
         svc = f"{V}/outlooks/natl_fcst_wx_chart/MapServer"
@@ -554,7 +617,7 @@ def chart(n):
                 break
             last = counts; time.sleep(0 if FIX else 10 if got["Fronts"] else 40)
         else:
-            raise NoData("Forecast chart: NOAA is still reloading this data")
+            raise NoData(f"Forecast chart: day {n} is incomplete at NOAA right now {dict(zip(names, counts))}")
         t = fresh([f for v in got.values() for f in v], 30, "Forecast chart")
         # the chart states its own valid date, e.g. "Cold Front Valid: Fri Morning Dec 18 2026"
         ds = [x for f in got["Fronts"] + got["Highs and Lows"] for x in re.findall(r"([A-Z][a-z]{2} \d{1,2} \d{4})", str(f["properties"].get("popupconte")))]
@@ -627,6 +690,7 @@ MAPS = {  # key: (section, title, function)
  "winter_alerts": ("Winter", "Winter watches, warnings and advisories", lambda o: alerts(o, ("Winter weather", "Cold"), "Winter Watches, Warnings and Advisories")),
  "drought": ("Drought", "U.S. Drought Monitor", drought), "drought_month": ("Drought", "Monthly drought outlook", drought_outlook(1, "Monthly Drought Outlook", 35, "dom")),
  "drought_season": ("Drought", "Seasonal drought outlook", drought_outlook(4, "Seasonal Drought Outlook", 35, "dos")),
+ **{f"chart{n}": ("Forecast", f"National forecast, day {n}", chart_ext(n)) for n in (4, 5, 6, 7)},
  "rivers": ("Water", "River conditions now", rivers), "rivers_fcst": ("Water", "Highest river level forecast", lambda o: rivers(o, 15, "Highest River Level Forecast", "Peak category in the current National Weather Service river forecasts")),
  "t610": ("Climate", "6–10 day temperature", cpc("cpc_6_10_day_outlk", 0, 1, "6–10 Day Temperature Outlook", 48, "t610")), "p610": ("Climate", "6–10 day precipitation", cpc("cpc_6_10_day_outlk", 1, 0, "6–10 Day Precipitation Outlook", 48, "p610")),
  "t814": ("Climate", "8–14 day temperature", cpc("cpc_8_14_day_outlk", 0, 1, "8–14 Day Temperature Outlook", 48, "t814")), "p814": ("Climate", "8–14 day precipitation", cpc("cpc_8_14_day_outlk", 1, 0, "8–14 Day Precipitation Outlook", 48, "p814")),
@@ -643,7 +707,7 @@ MAPS = dict(sorted(MAPS.items(), key=lambda kv: SECTIONS.index(kv[1][0])))
 def source_name(k):
     """Short source line for the web page."""
     for name, keys in (("National Weather Service", "alerts winter_alerts gust3 snow3 ice3 high1 low1"), ("U.S. Drought Monitor", "drought"), ("NOAA National Water Prediction Service", "rivers rivers_fcst"),
-                       ("NOAA NOHRSC", "sf24 sf48 sf72 sfseason depth swe melt"), ("NOAA Regional Climate Centers", "snowdep"), ("NOAA Weather Prediction Center", "chart1 chart2 chart3 qpf1 qpf3 qpf7 winter wssi1 wssi2 wssi3")):
+                       ("NOAA NOHRSC", "sf24 sf48 sf72 sfseason depth swe melt"), ("NOAA Regional Climate Centers", "snowdep"), ("NOAA Weather Prediction Center", "chart1 chart2 chart3 chart4 chart5 chart6 chart7 qpf1 qpf3 qpf7 winter wssi1 wssi2 wssi3")):
         if k in keys.split():
             return name
     return "NOAA Climate Prediction Center"
