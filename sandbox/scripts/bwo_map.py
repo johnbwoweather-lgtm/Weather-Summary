@@ -507,12 +507,21 @@ def chart(n):
             ls = {l["name"].strip().lower(): l["id"] for l in json.loads(get(svc + "?f=json", "chart.json")).get("layers", [])}
             if f"day {n} fronts" in ls:
                 break
-        got = {}
-        for nm in ("Highs and Lows", "Fronts", "Rain/Thunderstorms", "Rain", "Mixed Precipitation", "Snow", "Severe Thunderstorms Possible", "Heavy Rain/Flash Flooding Possible", "Critical Fire Weather Possible", "Freezing Rain Possible", "Heavy Snow Possible"):
-            k = f"day {n} {nm}".lower()
-            if k not in ls:
-                raise NoData(f"Forecast chart: layer '{k}' is missing from the NOAA service")
-            got[nm] = layer(svc, ls[k], f"chart{n}_" + re.sub(r"\W+", "_", nm.lower()))
+        names = ("Highs and Lows", "Fronts", "Rain/Thunderstorms", "Rain", "Mixed Precipitation", "Snow", "Severe Thunderstorms Possible", "Heavy Rain/Flash Flooding Possible", "Critical Fire Weather Possible", "Freezing Rain Possible", "Heavy Snow Possible")
+        for nm in names:
+            if f"day {n} {nm}".lower() not in ls:
+                raise NoData(f"Forecast chart: layer 'day {n} {nm}' is missing from the NOAA service")
+        # NOAA empties these layers for a few minutes while reloading them, which would draw a partly blank
+        # map. So read until two readings in a row agree and fronts are present.
+        last = None
+        for attempt in range(8):
+            got = {nm: layer(svc, ls[f"day {n} {nm}".lower()], f"chart{n}_" + re.sub(r"\W+", "_", nm.lower())) for nm in names}
+            counts = [len(v) for v in got.values()]
+            if got["Fronts"] and (counts == last or FIX):
+                break
+            last = counts; time.sleep(0 if FIX else 10 if got["Fronts"] else 45)
+        else:
+            raise NoData("Forecast chart: NOAA is still reloading this data")
         t = fresh([f for v in got.values() for f in v], 30, "Forecast chart")
         # the chart states its own valid date, e.g. "Cold Front Valid: Fri Morning Dec 18 2026"
         ds = [x for f in got["Fronts"] + got["Highs and Lows"] for x in re.findall(r"([A-Z][a-z]{2} \d{1,2} \d{4})", str(f["properties"].get("popupconte")))]
@@ -569,7 +578,7 @@ MELT_L, MELT_C = [.01, .1, .25, .5, 1, 2, 10], ["#fdeccb", "#f8cf8a", "#f0a64f",
 DEPTH_L = [.5, 2, 4, 8, 12, 20, 36, 60, 100, 400]
 GUST_L, GUST_C = [25, 35, 45, 55, 65, 75, 100], ["#f6e7b8", "#efc66a", "#e39a3b", "#cf6427", "#a93226", "#6e1423"]
 MAPS = {  # key: (section, title, function)
- "chart1": ("Hazards", "National forecast, today", chart(1)), "chart2": ("Hazards", "National forecast, tomorrow", chart(2)), "chart3": ("Hazards", "National forecast, day 3", chart(3)),
+ "chart1": ("Forecast", "National forecast, today", chart(1)), "chart2": ("Forecast", "National forecast, tomorrow", chart(2)), "chart3": ("Forecast", "National forecast, day 3", chart(3)),
  "alerts": ("Hazards", "Active watches, warnings and advisories", alerts), 
  "gust3": ("Hazards", "Peak wind gusts", total("ds.wgust.bin", "Peak Wind Gusts", GUST_L, GUST_C, 2.23694, "miles per hour", "max")),
  "qpf1": ("Rain", "Rainfall forecast, day 1", qpf(1, "Rainfall Forecast, Day 1", "qpf1")), "qpf3": ("Rain", "Rainfall forecast, 3 days", qpf(9, "Rainfall Forecast, Next 3 Days", "qpf3")),
@@ -589,8 +598,18 @@ MAPS = {  # key: (section, title, function)
  "tseason": ("Climate", "Seasonal temperature", cpc("cpc_sea_temp_outlk", 0, 1, "Seasonal Temperature Outlook", 840, "tseason")), "pseason": ("Climate", "Seasonal precipitation", cpc("cpc_sea_precip_outlk", 0, 0, "Seasonal Precipitation Outlook", 840, "pseason")),
 }
 
-SECTIONS = ["Hazards", "Rain", "Snow", "Temperature", "Drought", "Water", "Climate"]
+SECTIONS = ["Forecast", "Hazards", "Rain", "Snow", "Temperature", "Drought", "Water", "Climate"]
 MAPS = dict(sorted(MAPS.items(), key=lambda kv: SECTIONS.index(kv[1][0])))
+
+
+
+def source_name(k):
+    """Short source line for the web page."""
+    for name, keys in (("National Weather Service", "alerts gust3 snow3 ice3 high1 low1"), ("U.S. Drought Monitor", "drought"), ("NOAA National Water Prediction Service", "rivers rivers_fcst"),
+                       ("NOAA NOHRSC", "sf24 sf48 sf72 sfseason depth swe melt"), ("NOAA Regional Climate Centers", "snowdep"), ("NOAA Weather Prediction Center", "chart1 chart2 chart3 qpf1 qpf3 qpf7 winter")):
+        if k in keys.split():
+            return name
+    return "NOAA Climate Prediction Center"
 
 
 def site(s):
@@ -619,7 +638,7 @@ def main():
         print("saved", o.out); return 0
     os.makedirs(o.out, exist_ok=True); folder = o.out; st = {"built": datetime.now(timezone.utc).isoformat(), "maps": {}}
     for k, (s, t, fn) in MAPS.items():
-        o.out = os.path.join(folder, k + ".png"); r = {"section": s, "title": t, "ok": True}
+        o.out = os.path.join(folder, k + ".png"); r = {"section": s, "title": t, "source": source_name(k), "ok": True}
         try:
             fn(o); r["updated"] = st["built"]
         except Exception as e:
