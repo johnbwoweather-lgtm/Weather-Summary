@@ -1,0 +1,35 @@
+name: Sandbox maps
+# Draws every Blue Water Outlook sandbox map from NOAA data and puts the images on the "sandbox-maps" branch,
+# which the bwoweather.com/sandbox page shows. No API key needed.
+on:
+  schedule:            # UTC. 5:20 AM, 11:20 AM and 4:20 PM CST (one hour later in summer)
+    - cron: "20 11,17,22 * * *"
+  workflow_dispatch:
+  push:
+    branches: [sandbox-maps-test]
+permissions:
+  contents: write
+concurrency: sandbox-maps
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-inter && pip install -q matplotlib numpy pyproj shapely eccodes
+      - id: draw
+        name: Draw the maps
+        continue-on-error: true
+        run: python sandbox/scripts/bwo_map.py all -o out
+      - name: Publish
+        run: |
+          git clone -q --depth 1 -b sandbox-maps "https://github.com/$GITHUB_REPOSITORY" old || mkdir -p old
+          python sandbox/publish.py out old
+          cd out && git init -q -b sandbox-maps && git add -A
+          git -c user.name="BWO Weather Bot" -c user.email="johnbwoweather-lgtm@users.noreply.github.com" commit -q -m "Sandbox maps $(TZ=America/Chicago date '+%F %H:%M CT')"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" sandbox-maps
+      - name: Flag maps that could not be drawn
+        if: steps.draw.outcome == 'failure'
+        run: echo "::error::Some maps could not be drawn. See the warnings above for which and why." && exit 1

@@ -1,0 +1,258 @@
+"""Base map for Blue Water Outlook maps: states, counties, projection, page layout."""
+import json, os, textwrap
+from datetime import datetime
+import numpy as np
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib import font_manager, patheffects as pe
+from matplotlib.path import Path
+from matplotlib.patches import PathPatch, Rectangle
+from pyproj import Transformer
+from shapely.geometry import shape, box, Point
+from shapely.ops import unary_union
+from logo import draw_logo
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+for f in font_manager.findSystemFonts():
+    if "Inter" in os.path.basename(f):
+        font_manager.fontManager.addfont(f)
+plt.rcParams["font.family"] = ["Inter", "DejaVu Sans"]
+
+NAVY, TEAL, INK, MUTED = "#0d4280", "#009fbf", "#1f2d3d", "#5a6b80"
+LAND, LINE, RULE = "#f1f4f7", "#8795a6", "#d6dee8"
+T = Transformer.from_crs("EPSG:4326", "EPSG:5070", always_xy=True)
+FIPS = {"01":"AL","04":"AZ","05":"AR","06":"CA","08":"CO","09":"CT","10":"DE","11":"DC","12":"FL","13":"GA","16":"ID","17":"IL","18":"IN",
+ "19":"IA","20":"KS","21":"KY","22":"LA","23":"ME","24":"MD","25":"MA","26":"MI","27":"MN","28":"MS","29":"MO","30":"MT","31":"NE","32":"NV",
+ "33":"NH","34":"NJ","35":"NM","36":"NY","37":"NC","38":"ND","39":"OH","40":"OK","41":"OR","42":"PA","44":"RI","45":"SC","46":"SD","47":"TN",
+ "48":"TX","49":"UT","50":"VT","51":"VA","53":"WA","54":"WV","55":"WI","56":"WY"}
+REGIONS = {"northwest":"WA OR ID MT","southwest":"CA NV AZ UT NM CO","northern plains":"MT ND SD NE WY","southern plains":"TX OK KS NM AR LA",
+ "central plains":"KS NE CO MO IA OK","midwest":"MN WI MI IA IL IN OH MO","great lakes":"MN WI MI IL IN OH NY PA","southeast":"FL GA AL MS SC NC TN LA",
+ "mid-atlantic":"VA WV MD DE PA NJ DC NC","northeast":"ME NH VT MA CT RI NY PA NJ"}
+CITIES = [("Seattle",47.61,-122.33),("Spokane",47.66,-117.43),("Portland",45.52,-122.68),("Boise",43.62,-116.2),("Sacramento",38.58,-121.49),
+ ("San Francisco",37.77,-122.42),("Los Angeles",34.05,-118.24),("San Diego",32.72,-117.16),("Las Vegas",36.17,-115.14),("Reno",39.53,-119.81),("Phoenix",33.45,-112.07),
+ ("Salt Lake City",40.76,-111.89),("Albuquerque",35.08,-106.65),("Denver",39.74,-104.99),("Billings",45.78,-108.5),("Missoula",46.87,-113.99),("Cheyenne",41.14,-104.82),
+ ("Bismarck",46.81,-100.78),("Fargo",46.88,-96.79),("Rapid City",44.08,-103.23),("Sioux Falls",43.55,-96.73),("Omaha",41.26,-95.94),("North Platte",41.12,-100.77),
+ ("Kansas City",39.1,-94.58),("Wichita",37.69,-97.33),("Manhattan",39.18,-96.57),("Dodge City",37.75,-100.02),("Goodland",39.35,-101.71),("Oklahoma City",35.47,-97.52),("Tulsa",36.15,-95.99),
+ ("Amarillo",35.22,-101.83),("Lubbock",33.58,-101.86),("Midland",32.0,-102.08),("El Paso",31.76,-106.49),("Dallas",32.78,-96.8),("Austin",30.27,-97.74),("San Antonio",29.42,-98.49),
+ ("Houston",29.76,-95.37),("Laredo",27.51,-99.51),("Corpus Christi",27.8,-97.4),("Brownsville",25.9,-97.5),("New Orleans",29.95,-90.07),("Shreveport",32.53,-93.75),("Little Rock",34.75,-92.29),
+ ("Memphis",35.15,-90.05),("Nashville",36.16,-86.78),("Jackson",32.3,-90.18),("Birmingham",33.52,-86.8),("Mobile",30.69,-88.04),("Atlanta",33.75,-84.39),("Savannah",32.08,-81.09),
+ ("Jacksonville",30.33,-81.66),("Orlando",28.54,-81.38),("Tampa",27.95,-82.46),("Miami",25.76,-80.19),("Charleston",32.78,-79.93),("Charlotte",35.23,-80.84),("Raleigh",35.78,-78.64),
+ ("Richmond",37.54,-77.44),("Washington",38.91,-77.04),("Philadelphia",39.95,-75.17),("Pittsburgh",40.44,-80.0),("New York",40.71,-74.01),("Albany",42.65,-73.75),("Buffalo",42.89,-78.88),
+ ("Boston",42.36,-71.06),("Burlington",44.48,-73.21),("Portland",43.66,-70.26),("Cleveland",41.5,-81.69),("Columbus",39.96,-83.0),("Cincinnati",39.1,-84.51),("Detroit",42.33,-83.05),
+ ("Grand Rapids",42.96,-85.66),("Indianapolis",39.77,-86.16),("Louisville",38.25,-85.76),("Chicago",41.88,-87.63),("Springfield",39.78,-89.65),("St. Louis",38.63,-90.2),("Milwaukee",43.04,-87.91),
+ ("Green Bay",44.51,-88.01),("Minneapolis",44.98,-93.27),("Duluth",46.79,-92.1),("Des Moines",41.59,-93.62)]
+
+
+def _topo(name):
+    t = json.load(open(os.path.join(HERE, "data", "counties-10m.json")))
+    (sx, sy), (tx, ty) = t["transform"]["scale"], t["transform"]["translate"]
+    arcs = []
+    for a in t["arcs"]:
+        c = np.cumsum(np.array(a, float), axis=0)
+        arcs.append(np.column_stack([c[:, 0] * sx + tx, c[:, 1] * sy + ty]).tolist())
+
+    def ring(ids):
+        out = []
+        for i in ids:
+            pts = arcs[i] if i >= 0 else arcs[~i][::-1]
+            out += pts if not out else pts[1:]
+        return out
+    for g in t["objects"][name]["geometries"]:
+        fid = str(g["id"]).zfill(2)
+        if fid[:2] not in FIPS or not g.get("arcs"):
+            continue
+        polys = [g["arcs"]] if g["type"] == "Polygon" else g["arcs"]
+        rings = [[r for r in map(ring, p) if len(r) >= 4] for p in polys]
+        yield fid, shape({"type": "MultiPolygon", "coordinates": [p for p in rings if p]}).buffer(0)
+
+
+def project(geom):
+    from shapely.ops import transform
+    return transform(lambda x, y, z=None: T.transform(x, y), geom)
+
+
+def geom_path(geom):
+    verts, codes = [], []
+    for p in getattr(geom, "geoms", [geom]):
+        if p.geom_type != "Polygon" or p.is_empty:
+            continue
+        for r in [p.exterior, *p.interiors]:
+            c = np.asarray(r.coords)[:, :2]
+            verts.append(c); codes += [Path.MOVETO] + [Path.LINETO] * (len(c) - 2) + [Path.CLOSEPOLY]
+    return Path(np.vstack(verts), codes) if verts else None
+
+
+class Map:
+    """One 16:9 page. Draw data with fill()/contour()/points(), then legend() and save()."""
+
+    def __init__(self, title, subtitle, region=None, sample=False):
+        self.fig = plt.figure(figsize=(16, 9), facecolor="white")
+        self.region = None
+        states = {FIPS[f]: project(g) for f, g in _topo("states")}
+        if region:
+            codes = REGIONS.get(region.lower(), region.upper().replace(",", " ")).split()
+            bad = [c for c in codes if c not in states]
+            if bad:
+                raise SystemExit(f"Unknown region or state: {' '.join(bad)}. Use state codes (KS or 'KS OK') or one of: {', '.join(REGIONS)}")
+            self.region = codes
+        show = {k: v for k, v in states.items() if not self.region or k in self.region}
+        self.states, self.land = show, unary_union(list(show.values()))
+        # page furniture
+        f = self.fig
+        f.patches.append(Rectangle((0, 0.985), 1, 0.015, transform=f.transFigure, facecolor=NAVY))
+        f.patches.append(Rectangle((0, 0.985), 0.16, 0.015, transform=f.transFigure, facecolor=TEAL))
+        f.text(0.03, 0.945, title, fontsize=30, weight="bold", color=NAVY, va="top")
+        f.text(0.03, 0.882, subtitle, fontsize=15.5, color=MUTED, va="top")
+        draw_logo(f, [0.755, 0.895, 0.215, 0.05])
+        f.patches.append(Rectangle((0.03, 0.838), 0.94, 0.0015, transform=f.transFigure, facecolor=RULE))
+        # map frame, keeping true proportions
+        ax = self.ax = f.add_axes([0.025, 0.075, 0.735, 0.75]); ax.axis("off")
+        x0, y0, x1, y1 = self.land.bounds
+        pad = 0.03 * max(x1 - x0, y1 - y0)
+        x0, y0, x1, y1 = x0 - pad, y0 - pad, x1 + pad, y1 + pad
+        want = (0.735 * 16) / (0.75 * 9); have = (x1 - x0) / (y1 - y0)
+        if have < want:
+            d = ((y1 - y0) * want - (x1 - x0)) / 2; x0 -= d; x1 += d
+        else:
+            d = ((x1 - x0) / want - (y1 - y0)) / 2; y0 -= d; y1 += d
+        ax.set_xlim(x0, x1); ax.set_ylim(y0, y1); self.ext = (x0, y0, x1, y1)
+        self.clip = PathPatch(geom_path(self.land), transform=ax.transData, facecolor=LAND, edgecolor="none", zorder=1)
+        ax.add_patch(self.clip)
+        if self.region and len(self.region) <= 8:
+            want_ids = {k for k, v in FIPS.items() if v in self.region}
+            for fid, g in _topo("counties"):
+                if fid[:2] in want_ids:
+                    ax.add_patch(PathPatch(geom_path(project(g)), facecolor="none", edgecolor="#aab6c3", lw=0.35, zorder=5))
+        for g in show.values():
+            ax.add_patch(PathPatch(geom_path(g), facecolor="none", edgecolor="#4c5b6c", lw=0.8, zorder=6))
+        if self.region:
+            self._cities()
+        if sample:
+            f.text(0.39, 0.45, "SAMPLE DATA – NOT A FORECAST", fontsize=34, weight="bold", color="#b91c1c", alpha=0.33, ha="center", va="center", rotation=18, zorder=50)
+
+    def _halo(self, w=3):
+        return [pe.withStroke(linewidth=w, foreground="white")]
+
+    def _cities(self):
+        placed = []
+        span = self.ext[2] - self.ext[0]
+        for name, lat, lon in CITIES:
+            x, y = T.transform(lon, lat)
+            if not self.land.contains(Point(x, y)) or any(abs(x - a) < span * .085 and abs(y - b) < span * .03 for a, b in placed):
+                continue
+            placed.append((x, y))
+            self.ax.plot(x, y, "o", ms=4, color=INK, mec="white", mew=.8, zorder=8)
+            self.ax.annotate(name, (x, y), xytext=(5, 3), textcoords="offset points", fontsize=10.5, color=INK, weight="medium", path_effects=self._halo(), zorder=8)
+
+    def fill(self, geojson_geom, color, alpha=1.0, edge="white", lw=0.5, hatch=None, z=3, clip=True):
+        g = project(geojson_geom if hasattr(geojson_geom, "geom_type") else shape(geojson_geom))
+        if not g.is_valid:
+            g = g.buffer(0)
+        p = geom_path(g)
+        if p is None:
+            return g
+        patch = PathPatch(p, facecolor="none" if hatch else color, edgecolor=color if hatch else edge, lw=1.4 if hatch else lw, hatch=hatch, alpha=alpha, zorder=z)
+        self.ax.add_patch(patch)
+        if clip:
+            patch.set_clip_path(self.clip)
+        return g
+
+    def contour(self, lon, lat, val, levels, colors):
+        X, Y = T.transform(lon, lat)
+        cs = self.ax.contourf(X, Y, val, levels=levels, colors=colors, extend="neither", zorder=3)
+        cs.set_clip_path(self.clip)
+
+    def point(self, lon, lat, color, size=6, marker="o", z=9, edge="white"):
+        x, y = T.transform(lon, lat)
+        if self.ext[0] < x < self.ext[2] and self.ext[1] < y < self.ext[3] and (not self.region or self.land.buffer(15000).contains(Point(x, y))):
+            self.ax.plot(x, y, marker, ms=size, color=color, mec=edge, mew=.6, zorder=z)
+            return True
+        return False
+
+    def text(self, lon, lat, s, **k):
+        x, y = T.transform(lon, lat)
+        if self.ext[0] < x < self.ext[2] and self.ext[1] < y < self.ext[3]:
+            self.ax.text(x, y, s, **{"fontsize": 13, "weight": "bold", "ha": "center", "va": "center", "color": INK, "path_effects": self._halo(3.5), "zorder": 12, **k})
+
+    def sites(self, sites):
+        """Client locations: [(name, lat, lon), ...]"""
+        for name, lat, lon in sites:
+            x, y = T.transform(lon, lat)
+            self.ax.plot(x, y, "D", ms=9, color=TEAL, mec="white", mew=1.5, zorder=13)
+            self.ax.annotate(name, (x, y), xytext=(9, 0), textcoords="offset points", va="center", fontsize=12.5, weight="bold", color=NAVY, path_effects=self._halo(3.5), zorder=13)
+
+    def front(self, coords, kind):
+        """Weather front with pips. Pip side: cold toward the south/east, warm toward the north/east."""
+        c = np.array([T.transform(x, y) for x, y, *_ in coords])
+        if len(c) < 2:
+            return
+        seg = np.hypot(*np.diff(c, axis=0).T); d = np.r_[0, np.cumsum(seg)]
+        if d[-1] < 50000:
+            return
+        n = max(int(d[-1] / 12000), 8); s = np.linspace(0, d[-1], n)
+        x, y = np.interp(s, d, c[:, 0]), np.interp(s, d, c[:, 1])
+        k = np.ones(5) / 5
+        if n > 12:
+            x[2:-2], y[2:-2] = np.convolve(x, k, "valid"), np.convolve(y, k, "valid")
+        blue, red, purple = "#1d4ed8", "#d11f1f", "#7c3aed"
+        col = {"cold": blue, "warm": red, "occluded": purple, "trough": "#9a5b13"}.get(kind)
+        step = max(int(round(95000 / (d[-1] / n))), 4)
+        if kind == "stationary":
+            for j, i in enumerate(range(0, n - 1, step)):
+                self.ax.plot(x[i:i + step + 1], y[i:i + step + 1], color=(blue, red)[j % 2], lw=2.8, zorder=10, solid_capstyle="butt")
+        else:
+            self.ax.plot(x, y, color=col, lw=2.8, ls=(0, (4, 2.5)) if kind == "trough" else "-", zorder=10)
+        if kind == "trough":
+            return
+        size = (self.ext[2] - self.ext[0]) * .0075
+        nx, ny = -(y[-1] - y[0]), x[-1] - x[0]
+        toward = {"cold": (.8, -.6), "stationary": (.5, -.86)}.get(kind, (.5, .86))
+        flip = 1 if nx * toward[0] + ny * toward[1] >= 0 else -1
+        for j, i in enumerate(range(step // 2, n - 1, step)):
+            t = np.array([x[min(i + 1, n - 1)] - x[i - 1], y[min(i + 1, n - 1)] - y[i - 1]]); t /= np.hypot(*t) or 1
+            nrm = np.array([-t[1], t[0]]) * flip; o = np.array([x[i], y[i]])
+            tri = {"cold": True, "warm": False}.get(kind, j % 2 == 0); colr = col
+            if kind == "stationary":
+                colr = blue if tri else red; nrm = nrm if tri else -nrm
+            if tri:
+                pts = [o - t * size, o + t * size, o + nrm * size * 1.6]
+            else:
+                a = np.linspace(0, np.pi, 16); pts = [o + t * size * np.cos(v) + nrm * size * np.sin(v) for v in a]
+            self.ax.add_patch(plt.Polygon(pts, facecolor=colr, edgecolor=colr, zorder=11))
+
+    def legend(self, heading, items, notes=(), columns=1):
+        """items: (label, color[, style]); style 'hatch', 'line', 'dot', or 'swatch'. notes: up to 4 short bullets."""
+        f, x, y = self.fig, 0.785, 0.79
+        f.text(x, y, heading, fontsize=14.5, weight="bold", color=NAVY, va="top"); y -= 0.052 + .022 * heading.count("\n")
+        step = 0.037 if len(items) <= 12 else 0.030
+        for it in items:
+            label, color, style = (*it, "swatch")[:3]
+            if style == "group":
+                f.text(x, y, label, fontsize=12, weight="bold", color=INK, va="center"); y -= step; continue
+            if style == "dot":
+                f.add_artist(plt.Line2D([x + .011], [y], marker="o", ms=10, color=color, mec="white", transform=f.transFigure))
+            elif style in ("line", "dash"):
+                f.add_artist(plt.Line2D([x, x + .022], [y, y], lw=3, ls="-" if style == "line" else (0, (3, 1.6)), color=color, transform=f.transFigure))
+            else:
+                f.patches.append(Rectangle((x, y - .0115), .022, .023, transform=f.transFigure, facecolor="none" if style == "hatch" else color,
+                                           edgecolor=color if style == "hatch" else "#9aa7b5", lw=1.2 if style == "hatch" else .5, hatch="////" if style == "hatch" else None))
+            f.text(x + .031, y, label, fontsize=12.5, color=INK, va="center"); y -= step
+        if notes:
+            y -= 0.012
+            f.patches.append(Rectangle((x, y), .185, .0015, transform=f.transFigure, facecolor=RULE)); y -= .022
+            f.text(x, y, "Key points", fontsize=14.5, weight="bold", color=NAVY, va="top"); y -= .045
+            for n in notes:
+                w = textwrap.wrap(n, 33)
+                need = len(w) * .0245 + .012
+                if y - need < .07:
+                    raise SystemExit("Key points do not fit beside the legend: shorten or remove one.")
+                f.patches.append(Rectangle((x, y - need + .016), .0025, need - .018, transform=f.transFigure, facecolor=TEAL))
+                f.text(x + .011, y, "\n".join(w), fontsize=12.5, color=INK, va="top", linespacing=1.35); y -= need + .006
+
+    def save(self, path, source, updated=None):
+        f = self.fig
+        f.patches.append(Rectangle((0.03, 0.052), 0.94, 0.0015, transform=f.transFigure, facecolor=RULE))
+        f.text(0.03, 0.033, f"Source: {source}", fontsize=10.5, color=MUTED, va="center")
+        f.text(0.97, 0.033, (f"Data updated {updated}  ·  " if updated else "") + "bwoweather.com", fontsize=10.5, color=MUTED, va="center", ha="right")
+        f.savefig(path, dpi=150, facecolor="white"); plt.close(f)
