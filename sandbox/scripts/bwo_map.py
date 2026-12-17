@@ -19,7 +19,7 @@ CT = ZoneInfo("America/Chicago")
 MS = "https://mapservices.weather.noaa.gov"
 V, EV = MS + "/vector/rest/services", MS + "/eventdriven/rest/services"
 NDFD = "https://tgftp.nws.noaa.gov/SL.us008001/ST.opnl/DF.gr2/DC.ndfd/AR.conus/VP.001-003/"
-USDM = "https://droughtmonitor.unl.edu/data/json/usdm_current.json"
+USDM = "https://droughtmonitor.unl.edu/data/json/"
 BBOX = "&geometry=-126,23.5,-66,50&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects"
 FIX = os.environ.get("BWO_FIXTURES")     # folder of made-up data for tests; maps are stamped SAMPLE
 
@@ -118,11 +118,18 @@ WET = {33: "#d5ebd3", 40: "#a9d7a8", 50: "#73bd7c", 60: "#3f9c57", 70: "#1f7a40"
 DRY = {33: "#f1e2c2", 40: "#e0c48d", 50: "#c99f58", 60: "#a97a32", 70: "#845a1e", 80: "#613f12", 90: "#402808"}
 
 
+def season(s):
+    """'JFM 2027' -> 'January – March 2027'"""
+    m = re.fullmatch(r"([A-Z]{3}) (\d{4})", str(s).strip()); i = "JFMAMJJASONDJF".find(m.group(1)) if m else -1
+    n = "January February March April May June July August September October November December".split()
+    return f"{n[i % 12]} – {n[(i + 2) % 12]} {m.group(2)}" if i >= 0 else s
+
+
 def cpc(svc, lid, temp, title, hours, key):
     def run(o):
         fs = layer(f"{V}/outlooks/{svc}/MapServer", lid, key); t = fresh(fs, hours, title)
         p = fs[0]["properties"]
-        sub = span(fs) or (f"Valid {p['valid_seas']}" if p.get("valid_seas") else "See issue time below")
+        sub = span(fs) or (f"Valid {season(p['valid_seas'])}" if p.get("valid_seas") else "See issue time below")
         m = Map(title, sub + "  ·  Chance of conditions above or below normal", o.region, bool(FIX))
         hi, lo = (WARM, COOL) if temp else (WET, DRY)
         seen = set()
@@ -169,6 +176,23 @@ def qpf(lid, title, key):
 
 
 # ------------------------------------------------------------------ NWS gridded forecast (temperature, snow, gusts)
+def grid_lonlat(ec, g, nx, ny, k):
+    """Longitude and latitude of each grid point, worked out from the file's own map projection."""
+    from pyproj import Proj
+    F = lambda n: ec.codes_get(g, n, float)
+    sy = 1 if ec.codes_get(g, "jScansPositively", int) else -1
+    if ec.codes_get(g, "gridType") == "lambert":
+        wrap = lambda x: x - 360 if x > 180 else x
+        p = Proj(proj="lcc", lat_1=F("Latin1InDegrees"), lat_2=F("Latin2InDegrees"), lat_0=F("LaDInDegrees"), lon_0=wrap(F("LoVInDegrees")), R=F("radius") if F("radius") > 6e6 else 6371200)
+        x0, y0 = p(wrap(F("longitudeOfFirstGridPointInDegrees")), F("latitudeOfFirstGridPointInDegrees"))
+        x, y = np.meshgrid(x0 + np.arange(0, nx, k) * F("DxInMetres"), y0 + sy * np.arange(0, ny, k) * F("DyInMetres"))
+        return p(x, y, inverse=True)
+    if ec.codes_get(g, "gridType") == "regular_ll":
+        x = F("longitudeOfFirstGridPointInDegrees") + np.arange(0, nx, k) * F("iDirectionIncrementInDegrees")
+        return np.meshgrid(np.where(x > 180, x - 360, x), F("latitudeOfFirstGridPointInDegrees") + sy * np.arange(0, ny, k) * F("jDirectionIncrementInDegrees"))
+    raise NoData(f"unexpected grid type {ec.codes_get(g, 'gridType')}")
+
+
 def grids(name):
     import eccodes as ec
     with tempfile.NamedTemporaryFile(delete=False) as tf:
@@ -176,15 +200,21 @@ def grids(name):
     out, ll = [], None
     with open(tf.name, "rb") as fh:
         while (g := ec.codes_grib_new_from_file(fh)) is not None:
-            nx, ny = ec.codes_get(g, "Nx"), ec.codes_get(g, "Ny"); k = max(1, nx // 700)
-            if ll is None:
-                lon = ec.codes_get_array(g, "longitudes").reshape(ny, nx)[::k, ::k]
-                ll = np.where(lon > 180, lon - 360, lon), ec.codes_get_array(g, "latitudes").reshape(ny, nx)[::k, ::k]
-            v = ec.codes_get_array(g, "values").reshape(ny, nx)[::k, ::k].astype(float)
+            I = lambda k: ec.codes_get(g, k, int)
+            nx, ny = I("Nx"), I("Ny"); k = max(1, nx // 700)
+            v = ec.codes_get_array(g, "values").reshape(ny, nx).astype(float)
+            # NWS writes every second row right-to-left; put them all left-to-right
+            if I("alternativeRowScanning"):
+                v[1::2] = v[1::2, ::-1].copy()
             v[v == ec.codes_get(g, "missingValue")] = np.nan
-            run = datetime.strptime(f"{ec.codes_get(g, 'dataDate')}{ec.codes_get(g, 'dataTime'):04d}", "%Y%m%d%H%M").replace(tzinfo=timezone.utc)
-            unit = {0: timedelta(minutes=1), 1: timedelta(hours=1)}.get(ec.codes_get(g, "indicatorOfUnitOfTimeRange", int), timedelta(hours=1))
-            out.append((run, run + ec.codes_get(g, "endStep", int) * timedelta(hours=1), v)); ec.codes_release(g)
+            if ll is None:
+                ll = grid_lonlat(ec, g, nx, ny, k)
+            run = datetime.strptime(f"{I('dataDate')}{I('dataTime'):04d}", "%Y%m%d%H%M").replace(tzinfo=timezone.utc)
+            if I("productDefinitionTemplateNumber") == 8:          # a period: use its stated end
+                end = datetime(*[I(n + "OfEndOfOverallTimeInterval") for n in ("year", "month", "day", "hour", "minute")], tzinfo=timezone.utc)
+            else:                                                  # a single time: start plus lead
+                end = run + I("forecastTime") * {0: timedelta(minutes=1), 1: timedelta(hours=1)}[I("indicatorOfUnitOfTimeRange")]
+            out.append((run, end, v[::k, ::k])); ec.codes_release(g)
     os.unlink(tf.name)
     if not out:
         raise NoData(f"{name}: empty file")
@@ -217,7 +247,7 @@ def temps(name, n, what):
             if any(abs(x - a) < w * .05 and abs(y - b) < w * .045 for a, b in done) or not m.land.buffer(10000).contains(shape({"type": "Point", "coordinates": (x, y)})):
                 continue
             i = np.unravel_index(np.nanargmin((lat - la) ** 2 + ((lon - lo) * np.cos(np.radians(la))) ** 2), lat.shape)
-            if np.isfinite(v[i]):
+            if np.isfinite(v[i]) and abs(lat[i] - la) < .1 and abs(lon[i] - lo) < .15 * (1 if not FIX else 3):
                 done.append((x, y)); m.text(lo, la, f"{v[i]:.0f}", fontsize=13, va="top" if m.region else "center")
         lo_, hi_ = np.nanmin(v), np.nanmax(v)
         m.legend("Temperature (°F)", [(f"{a} to {a + 10}", c) for a, c in zip(lv, TEMP_C) if a + 10 > lo_ and a < hi_][::-1], o.note)
@@ -231,6 +261,8 @@ def total(name, what, levels, colors, scale, unit, how):
         gs = [g for g in gs if now < g[1] <= now + timedelta(hours=72)]
         if not gs:
             raise NoData(f"{what}: no current forecast periods")
+        if gs[-1][1] < now + timedelta(hours=48):
+            raise NoData(f"{what}: the file only reaches {stamp(gs[-1][1])}")
         v = (np.nansum if how == "sum" else np.nanmax)(np.stack([g[2] for g in gs]), axis=0) * scale
         if np.nanmax(v) > levels[-1] * 3:
             raise NoData(f"{what}: values look wrong (max {np.nanmax(v):.0f} {unit})")
@@ -244,15 +276,21 @@ def total(name, what, levels, colors, scale, unit, how):
 
 # ------------------------------------------------------------------ drought and rivers
 def drought(o):
-    j = json.loads(get(USDM, "usdm.json")); fs = [f for f in j.get("features", []) if f.get("geometry")]
+    # Maps are dated Tuesday and released Thursday morning; take the newest one out
+    t = datetime.now(CT).date(); t -= timedelta(days=(t.weekday() - 1) % 7); err = None
+    for d in (t, t - timedelta(days=7)):
+        try:
+            j = json.loads(get(f"{USDM}usdm_{d:%Y%m%d}.json", "usdm.json")); break
+        except NoData as e:
+            err = e
+    else:
+        raise err
+    fs = [f for f in j.get("features", []) if f.get("geometry")]
     if not fs:
         raise NoData("Drought Monitor: the file was empty")
     props = [{k.lower(): v for k, v in f["properties"].items()} for f in fs]
-    d = next((when(p[k]) for p in props for k in ("mapdate", "date", "validdate", "ddate") if when(p.get(k))), None)
-    if d and datetime.now(timezone.utc) - d > timedelta(days=13):
-        raise NoData(f"Drought Monitor: map is from {day(d, '%b %-d, %Y')}")
     cols = [("D0 Abnormally dry", "#f7ecb5"), ("D1 Moderate drought", "#f0cf94"), ("D2 Severe drought", "#e59f4c"), ("D3 Extreme drought", "#cf4a2c"), ("D4 Exceptional drought", "#7a1420")]
-    m = Map("U.S. Drought Monitor", f"Conditions as of {day(d, '%B %-d, %Y')}" if d else "Current weekly map", o.region, bool(FIX))
+    m = Map("U.S. Drought Monitor", f"Conditions as of {day(d, '%B %-d, %Y')}", o.region, bool(FIX))
     for p, f in sorted(zip(props, fs), key=lambda r: int(r[0]["dm"])):
         m.fill(f["geometry"], cols[int(p["dm"])][1], lw=.2)
     m.legend("Drought intensity", cols + [("None", "#f1f4f7")], o.note); m.sites(o.site)
@@ -335,7 +373,7 @@ def chart(n):
         t = fresh([f for v in got.values() for f in v], 30, "Forecast chart")
         d = datetime.now(CT) + timedelta(days=n - 1)
         m = Map("National Forecast", d.strftime("%A, %B %-d, %Y") + "  ·  Fronts, pressure and precipitation", o.region, bool(FIX))
-        fills = [("Rain", "Rain", "#bfe3bb"), ("Rain/Thunderstorms", "Rain and thunderstorms", "#57ab69"), ("Mixed Precipitation", "Wintry mix", "#c3b1e1"), ("Snow", "Snow", "#a9cdf0")]
+        fills = [("Snow", "Snow", "#a9cdf0"), ("Mixed Precipitation", "Wintry mix", "#c3b1e1"), ("Rain", "Rain", "#bfe3bb"), ("Rain/Thunderstorms", "Rain and thunderstorms", "#57ab69")]   # later ones on top, as NOAA draws them
         hatch = [("Severe Thunderstorms Possible", "Severe storms possible", "#c77700"), ("Heavy Rain/Flash Flooding Possible", "Flash flooding possible", "#c01f1f"), ("Freezing Rain Possible", "Freezing rain possible", "#8e24aa"), ("Heavy Snow Possible", "Heavy snow possible", "#1d4ed8"), ("Critical Fire Weather Possible", "Critical fire weather possible", "#7a4b2a")]
         for k, _, c in fills:
             for f in got[k]: m.fill(f["geometry"], c, lw=0)
