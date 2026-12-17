@@ -23,6 +23,8 @@ jobs:
         name: Draw the maps
         continue-on-error: true
         run: python sandbox/scripts/bwo_map.py all -o out
+      - run: python sandbox/diag.py
+        continue-on-error: true
       - name: Publish
         run: |
           git clone -q --depth 1 -b sandbox-maps "https://github.com/$GITHUB_REPOSITORY" old || mkdir -p old
