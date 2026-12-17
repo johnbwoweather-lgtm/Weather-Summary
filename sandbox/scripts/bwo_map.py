@@ -157,7 +157,29 @@ QPF = [(.01, "#e3f3df"), (.1, "#bfe3bb"), (.25, "#8fcb92"), (.5, "#57ab69"), (.7
        (3, "#4b3a94"), (4, "#7d3c98"), (5, "#b03a7c"), (7, "#d1495b"), (10, "#f2a541"), (15, "#fbe08a")]
 
 
-def qpf(lid, title, key):
+QPF_STEPS = [.01, .1, .25, .5, .75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5, 7, 10, 15, 20]
+
+
+def rain_cities(m, fs, least):
+    """Name cities in the heavier areas with the forecast range they fall in, wettest first."""
+    from basemap import CITIES, T
+    from shapely.geometry import Point
+    from shapely.prepared import prep
+    shapes = [(float(f["properties"].get("qpf") or 0), shape(f["geometry"])) for f in fs]
+    shapes = [(v, prep(g if g.is_valid else g.buffer(0))) for v, g in shapes if v >= least]; rows = []
+    for c, la, lo in CITIES:
+        x, y = T.transform(lo, la); v = max([v for v, g in shapes if g.contains(Point(lo, la))], default=0)
+        if v >= least and m.land.buffer(10000).contains(Point(x, y)):
+            rows.append((v, c, la, lo, x, y))
+    done, w = [], m.ext[2] - m.ext[0]
+    for v, c, la, lo, x, y in sorted(rows, reverse=True)[:22]:
+        if any(abs(x - a) < w * .105 and abs(y - b) < w * .022 for a, b in done):
+            continue
+        done.append((x, y)); hi = next((k for k in QPF_STEPS if k > v + 1e-6), None)
+        m.point(lo, la, INK, 4.5, z=12); m.text(lo, la, f"{c} {v:g}–{hi:g}" if hi else f"{c} {v:g}+", fontsize=11, va="bottom")
+
+
+def qpf(lid, title, key, least):
     def run(o):
         fs = layer(f"{V}/precip/wpc_qpf/MapServer", lid, key); t = fresh(fs, 30, title)
         p = fs[0]["properties"]; s, e = when(p.get("start_time")), when(p.get("end_time"))
@@ -168,6 +190,8 @@ def qpf(lid, title, key):
             if v < .01:
                 continue
             top = max(top, v); m.fill(f["geometry"], [c for k, c in QPF if k <= v + 1e-6][-1], lw=.2)
+        if not m.region:
+            rain_cities(m, fs, least)
         lab = [k for k, _ in QPF]
         items = [(f"{k:g} – {lab[i + 1]:g}" if i + 1 < len(lab) else f"{k:g}+", c) for i, (k, c) in enumerate(QPF) if k <= max(top, 2)]
         m.legend("Rain and melted snow\n(inches)", items[::-1], o.note)
@@ -464,13 +488,15 @@ HAZ = [("Tornado / severe storm", r"tornado|severe thunder", "#d11f1f"), ("Flood
        ("Tropical", r"hurricane|tropical|storm surge|typhoon", "#8e44ad"), ("Fog, air quality, other", r".", "#8a97a6")]
 
 
-def alerts(o):
+def alerts(o, only=None, title="Active Watches, Warnings and Advisories"):
     fs = layer(f"{EV}/WWA/watch_warn_adv/MapServer", 1, "alerts")
     if not fs:
         raise NoData("NWS alerts: the service returned no alerts, which can't be trusted; try again in a few minutes")
     fs = [f for f in fs if not re.search(r"marine|gale|small craft|seas|rip current|surf|freezing spray|lakeshore|coastal|statement|outlook", f["properties"].get("prod_type") or "", re.I)]
+    if only:
+        fs = [f for f in fs if next(h[0] for h in HAZ if re.search(h[1], f["properties"].get("prod_type") or "", re.I)) in only]
     rank = {"advisory": (.38, 3), "watch": (.6, 3.3), "warning": (1, 3.6)}; used = {}; groups = {}
-    m = Map("Active Watches, Warnings and Advisories", f"In effect {stamp(datetime.now(timezone.utc))}", o.region, bool(FIX))
+    m = Map(title, f"In effect {stamp(datetime.now(timezone.utc))}", o.region, bool(FIX))
     for f in fs:
         p = f["properties"]["prod_type"]; lvl = next((k for k in rank if k in p.lower()), "advisory")
         nm, _, c = next(h for h in HAZ if re.search(h[1], p, re.I)); g = m.fill(f["geometry"], c, rank[lvl][0], lw=.15, z=rank[lvl][1])
@@ -483,20 +509,27 @@ def alerts(o):
         u = unary_union([g.buffer(4000) for g in gs]).intersection(m.land); parts = list(getattr(u, "geoms", [u]))
         if parts and not u.is_empty: tags.append((order[lvl], -max(q.area for q in parts), p, c, max(parts, key=lambda q: q.area)))
     m.tags([(p, c, g) for _, _, p, c, g in sorted(tags, key=lambda r: r[:2])])
+    if not used:
+        x = m.land.centroid; m.ax.text(x.x, x.y, "None in effect", fontsize=20, weight="bold", color="#5a6b80", ha="center", zorder=12)
     items = [(nm, c) for nm, _, c in HAZ if nm in used] or [("None in this area", "#f1f4f7")]
     m.legend("Hazard", items + [("Shade", None, "group"), ("Warning", "#4a5563"), ("Watch", "#929aa3"), ("Advisory", "#bbc0c6")], o.note); m.sites(o.site)
     m.save(o.out, "National Weather Service", stamp(datetime.now(timezone.utc)))
 
 
-def winter(o):
-    fs = layer(f"{V}/outlooks/wpc_wssi/MapServer", 4, "wssi"); t = fresh(fs, 30, "Winter storm impacts")
-    c = {"WINTER WEATHER AREA": ("Winter weather area", "#dbe6ee"), "MINOR": ("Minor impacts", "#f7e58b"), "MODERATE": ("Moderate impacts", "#f0973a"), "MAJOR": ("Major impacts", "#d42f35"), "EXTREME": ("Extreme impacts", "#6d479c")}
-    m = Map("Winter Storm Impacts", "Expected impact over the next 3 days", o.region, bool(FIX))
-    for f in sorted(fs, key=lambda f: list(c).index(str(f["properties"]["impact"]).upper()) if str(f["properties"]["impact"]).upper() in c else -1):
-        k = str(f["properties"]["impact"]).upper()
-        if k in c:
-            m.fill(f["geometry"], c[k][1], lw=.2)
-    m.legend("Impact level", list(c.values())[::-1], o.note); m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center (WSSI)", stamp(t))
+def winter(lid, title, key):
+    """NWS Winter Storm Severity Index, overall impact. Layers 1-3 are single days, 4 is all three."""
+    def run(o):
+        fs = layer(f"{V}/outlooks/wpc_wssi/MapServer", lid, key); t = fresh(fs, 30, title)
+        c = {"WINTER WEATHER AREA": ("Winter weather area", "#dbe6ee"), "MINOR": ("Minor impacts", "#f7e58b"), "MODERATE": ("Moderate impacts", "#f0973a"), "MAJOR": ("Major impacts", "#d42f35"), "EXTREME": ("Extreme impacts", "#6d479c")}
+        p = fs[0]["properties"]; a, b = when(p.get("start_time")), when(p.get("end_time"))
+        m = Map(title, f"{stamp(a)} to {stamp(b)}" if a and b else "Expected impact from snow, ice, wind and cold", o.region, bool(FIX)); seen = 0
+        lv = lambda f: str(f["properties"].get("impact")).upper()
+        for f in sorted((f for f in fs if lv(f) in c), key=lambda f: list(c).index(lv(f))):
+            m.fill(f["geometry"], c[lv(f)][1], lw=.2); seen += 1
+        if not seen:
+            raise NoData(f"{title}: no known categories in the data")
+        m.legend("Impact level", list(c.values())[::-1], o.note); m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center, Winter Storm Severity Index", stamp(t))
+    return run
 
 
 def chart(n):
@@ -581,14 +614,17 @@ MAPS = {  # key: (section, title, function)
  "chart1": ("Forecast", "National forecast, today", chart(1)), "chart2": ("Forecast", "National forecast, tomorrow", chart(2)), "chart3": ("Forecast", "National forecast, day 3", chart(3)),
  "alerts": ("Hazards", "Active watches, warnings and advisories", alerts), 
  "gust3": ("Hazards", "Peak wind gusts", total("ds.wgust.bin", "Peak Wind Gusts", GUST_L, GUST_C, 2.23694, "miles per hour", "max")),
- "qpf1": ("Rain", "Rainfall forecast, day 1", qpf(1, "Rainfall Forecast, Day 1", "qpf1")), "qpf3": ("Rain", "Rainfall forecast, 3 days", qpf(9, "Rainfall Forecast, Next 3 Days", "qpf3")),
- "qpf7": ("Rain", "Rainfall forecast, 7 days", qpf(11, "Rainfall Forecast, Next 7 Days", "qpf7")),
+ "qpf1": ("Rain", "Rainfall forecast, day 1", qpf(1, "Rainfall Forecast, Day 1", "qpf1", 0.25)), "qpf3": ("Rain", "Rainfall forecast, 3 days", qpf(9, "Rainfall Forecast, Next 3 Days", "qpf3", 0.5)),
+ "qpf7": ("Rain", "Rainfall forecast, 7 days", qpf(11, "Rainfall Forecast, Next 7 Days", "qpf7", 1)),
  "high1": ("Temperature", "Next high temperatures", temps("ds.maxt.bin", 0, "Forecast High Temperatures")), "low1": ("Temperature", "Next low temperatures", temps("ds.mint.bin", 0, "Forecast Low Temperatures")),
  "snow3": ("Snow", "Snowfall forecast, next 3 days", total("ds.snow.bin", "Snowfall Forecast, Next 3 Days", SNOW_L, SNOW_C, 39.3701, "inches", "sum", ("{:.1f}", .1))),
- "ice3": ("Snow", "Ice forecast", total("ds.iceaccum.bin", "Ice Accumulation Forecast", ICE_L, ICE_C, .0393701, "inches", "sum")), "winter": ("Snow", "Winter storm impacts, next 3 days", winter),
+ "ice3": ("Snow", "Ice forecast", total("ds.iceaccum.bin", "Ice Accumulation Forecast", ICE_L, ICE_C, .0393701, "inches", "sum")), 
  "sf24": ("Snow", "24-hour snowfall", snowfall("24h")), "sf48": ("Snow", "48-hour snowfall", snowfall("48h")), "sf72": ("Snow", "72-hour snowfall", snowfall("72h")), "sfseason": ("Snow", "Season snowfall", snowfall("season")),
  "snowdep": ("Snow", "Season snowfall compared with normal", snow_departure), "depth": ("Snow", "Snow depth", snodas(1036, "Snow Depth", DEPTH_L, SNOW_C, .0393701, "inches", ("{:.0f}", .5))),
  "swe": ("Snow", "Snow water equivalent", snodas(1034, "Snow Water Equivalent", SWE_L, SWE_C, .0393701, "inches of water")), "melt": ("Snow", "Snow melt, past 24 hours", snodas(1044, "Snow Melt, Past 24 Hours", MELT_L, MELT_C, .000393701, "inches of water")),
+ "wssi1": ("Winter", "Winter storm impacts, day 1", winter(1, "Winter Storm Impacts, Day 1", "wssi")), "wssi2": ("Winter", "Winter storm impacts, day 2", winter(2, "Winter Storm Impacts, Day 2", "wssi")),
+ "wssi3": ("Winter", "Winter storm impacts, day 3", winter(3, "Winter Storm Impacts, Day 3", "wssi")), "winter": ("Winter", "Winter storm impacts, next 3 days", winter(4, "Winter Storm Impacts, Next 3 Days", "wssi")),
+ "winter_alerts": ("Winter", "Winter watches, warnings and advisories", lambda o: alerts(o, ("Winter weather", "Cold"), "Winter Watches, Warnings and Advisories")),
  "drought": ("Drought", "U.S. Drought Monitor", drought), "drought_month": ("Drought", "Monthly drought outlook", drought_outlook(1, "Monthly Drought Outlook", 35, "dom")),
  "drought_season": ("Drought", "Seasonal drought outlook", drought_outlook(4, "Seasonal Drought Outlook", 35, "dos")),
  "rivers": ("Water", "River conditions now", rivers), "rivers_fcst": ("Water", "Highest river level forecast", lambda o: rivers(o, 15, "Highest River Level Forecast", "Peak category in the current National Weather Service river forecasts")),
@@ -598,15 +634,16 @@ MAPS = {  # key: (section, title, function)
  "tseason": ("Climate", "Seasonal temperature", cpc("cpc_sea_temp_outlk", 0, 1, "Seasonal Temperature Outlook", 840, "tseason")), "pseason": ("Climate", "Seasonal precipitation", cpc("cpc_sea_precip_outlk", 0, 0, "Seasonal Precipitation Outlook", 840, "pseason")),
 }
 
-SECTIONS = ["Forecast", "Hazards", "Rain", "Snow", "Temperature", "Drought", "Water", "Climate"]
+ALSO = {"wssi3": ["Snow"]}      # maps that appear under a second tab
+SECTIONS = ["Forecast", "Hazards", "Rain", "Snow", "Winter", "Temperature", "Drought", "Water", "Climate"]
 MAPS = dict(sorted(MAPS.items(), key=lambda kv: SECTIONS.index(kv[1][0])))
 
 
 
 def source_name(k):
     """Short source line for the web page."""
-    for name, keys in (("National Weather Service", "alerts gust3 snow3 ice3 high1 low1"), ("U.S. Drought Monitor", "drought"), ("NOAA National Water Prediction Service", "rivers rivers_fcst"),
-                       ("NOAA NOHRSC", "sf24 sf48 sf72 sfseason depth swe melt"), ("NOAA Regional Climate Centers", "snowdep"), ("NOAA Weather Prediction Center", "chart1 chart2 chart3 qpf1 qpf3 qpf7 winter")):
+    for name, keys in (("National Weather Service", "alerts winter_alerts gust3 snow3 ice3 high1 low1"), ("U.S. Drought Monitor", "drought"), ("NOAA National Water Prediction Service", "rivers rivers_fcst"),
+                       ("NOAA NOHRSC", "sf24 sf48 sf72 sfseason depth swe melt"), ("NOAA Regional Climate Centers", "snowdep"), ("NOAA Weather Prediction Center", "chart1 chart2 chart3 qpf1 qpf3 qpf7 winter wssi1 wssi2 wssi3")):
         if k in keys.split():
             return name
     return "NOAA Climate Prediction Center"
@@ -638,7 +675,7 @@ def main():
         print("saved", o.out); return 0
     os.makedirs(o.out, exist_ok=True); folder = o.out; st = {"built": datetime.now(timezone.utc).isoformat(), "maps": {}}
     for k, (s, t, fn) in MAPS.items():
-        o.out = os.path.join(folder, k + ".png"); r = {"section": s, "title": t, "source": source_name(k), "ok": True}
+        o.out = os.path.join(folder, k + ".png"); r = {"section": s, "title": t, "source": source_name(k), "also": ALSO.get(k, []), "ok": True}
         try:
             fn(o); r["updated"] = st["built"]
         except Exception as e:
