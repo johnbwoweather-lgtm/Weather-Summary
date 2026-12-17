@@ -81,7 +81,12 @@ def when(v):
             return datetime.strptime(s, f).replace(tzinfo=timezone.utc)
         except ValueError:
             pass
-    return None
+    try:                                          # any other written date, e.g. "12Z Dec 18 2026"
+        from dateutil import parser
+        t = parser.parse(re.sub(r"(\d{2})(\d{2})?Z", lambda m: f"{m[1]}:{m[2] or '00'}", str(v)))
+        return t.replace(tzinfo=timezone.utc) if t.tzinfo is None else t
+    except Exception:
+        return None
 
 
 def fresh(feats, max_hours, what):
@@ -157,7 +162,30 @@ QPF = [(.01, "#e3f3df"), (.1, "#bfe3bb"), (.25, "#8fcb92"), (.5, "#57ab69"), (.7
        (3, "#4b3a94"), (4, "#7d3c98"), (5, "#b03a7c"), (7, "#d1495b"), (10, "#f2a541"), (15, "#fbe08a")]
 
 
-def qpf(lid, title, key):
+QPF_STEPS = [.01, .1, .25, .5, .75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5, 7, 10, 15, 20]
+
+
+def rain_cities(m, fs, least):
+    """Name cities in the heavier areas with the forecast range they fall in, wettest first."""
+    from basemap import CITIES, T
+    from shapely.geometry import Point
+    from shapely.prepared import prep
+    shapes = [(float(f["properties"].get("qpf") or 0), shape(f["geometry"])) for f in fs]
+    shapes = [(v, prep(g if g.is_valid else g.buffer(0))) for v, g in shapes if v >= least]; rows = []
+    for c, la, lo in CITIES:
+        x, y = T.transform(lo, la); v = max([v for v, g in shapes if g.contains(Point(lo, la))], default=0)
+        if v >= least and m.land.buffer(10000).contains(Point(x, y)):
+            rows.append((v, c, la, lo, x, y))
+    done, w = [], m.ext[2] - m.ext[0]
+    for v, c, la, lo, x, y in sorted(rows, reverse=True)[:22]:
+        hi = next((k for k in QPF_STEPS if k > v + 1e-6), None); lab = f"{c} {v:g}–{hi:g}" if hi else f"{c} {v:g}+"
+        half = len(lab) * w * .0040                       # about half the label's width on the map
+        if any(abs(x - a) < half + h + w * .004 and abs(y - b) < w * .024 for a, b, h in done):
+            continue
+        done.append((x, y, half)); m.point(lo, la, INK, 4.5, z=12); m.text(lo, la, lab, fontsize=11, va="bottom")
+
+
+def qpf(lid, title, key, least):
     def run(o):
         fs = layer(f"{V}/precip/wpc_qpf/MapServer", lid, key); t = fresh(fs, 30, title)
         p = fs[0]["properties"]; s, e = when(p.get("start_time")), when(p.get("end_time"))
@@ -168,6 +196,8 @@ def qpf(lid, title, key):
             if v < .01:
                 continue
             top = max(top, v); m.fill(f["geometry"], [c for k, c in QPF if k <= v + 1e-6][-1], lw=.2)
+        if not m.region:
+            rain_cities(m, fs, least)
         lab = [k for k, _ in QPF]
         items = [(f"{k:g} – {lab[i + 1]:g}" if i + 1 < len(lab) else f"{k:g}+", c) for i, (k, c) in enumerate(QPF) if k <= max(top, 2)]
         m.legend("Rain and melted snow\n(inches)", items[::-1], o.note)
@@ -464,13 +494,15 @@ HAZ = [("Tornado / severe storm", r"tornado|severe thunder", "#d11f1f"), ("Flood
        ("Tropical", r"hurricane|tropical|storm surge|typhoon", "#8e44ad"), ("Fog, air quality, other", r".", "#8a97a6")]
 
 
-def alerts(o):
+def alerts(o, only=None, title="Active Watches, Warnings and Advisories"):
     fs = layer(f"{EV}/WWA/watch_warn_adv/MapServer", 1, "alerts")
     if not fs:
         raise NoData("NWS alerts: the service returned no alerts, which can't be trusted; try again in a few minutes")
     fs = [f for f in fs if not re.search(r"marine|gale|small craft|seas|rip current|surf|freezing spray|lakeshore|coastal|statement|outlook", f["properties"].get("prod_type") or "", re.I)]
+    if only:
+        fs = [f for f in fs if next(h[0] for h in HAZ if re.search(h[1], f["properties"].get("prod_type") or "", re.I)) in only]
     rank = {"advisory": (.38, 3), "watch": (.6, 3.3), "warning": (1, 3.6)}; used = {}; groups = {}
-    m = Map("Active Watches, Warnings and Advisories", f"In effect {stamp(datetime.now(timezone.utc))}", o.region, bool(FIX))
+    m = Map(title, f"In effect {stamp(datetime.now(timezone.utc))}", o.region, bool(FIX))
     for f in fs:
         p = f["properties"]["prod_type"]; lvl = next((k for k in rank if k in p.lower()), "advisory")
         nm, _, c = next(h for h in HAZ if re.search(h[1], p, re.I)); g = m.fill(f["geometry"], c, rank[lvl][0], lw=.15, z=rank[lvl][1])
@@ -483,20 +515,140 @@ def alerts(o):
         u = unary_union([g.buffer(4000) for g in gs]).intersection(m.land); parts = list(getattr(u, "geoms", [u]))
         if parts and not u.is_empty: tags.append((order[lvl], -max(q.area for q in parts), p, c, max(parts, key=lambda q: q.area)))
     m.tags([(p, c, g) for _, _, p, c, g in sorted(tags, key=lambda r: r[:2])])
+    if not used:
+        x = m.land.centroid; m.ax.text(x.x, x.y, "None in effect", fontsize=20, weight="bold", color="#5a6b80", ha="center", zorder=12)
     items = [(nm, c) for nm, _, c in HAZ if nm in used] or [("None in this area", "#f1f4f7")]
     m.legend("Hazard", items + [("Shade", None, "group"), ("Warning", "#4a5563"), ("Watch", "#929aa3"), ("Advisory", "#bbc0c6")], o.note); m.sites(o.site)
     m.save(o.out, "National Weather Service", stamp(datetime.now(timezone.utc)))
 
 
-def winter(o):
-    fs = layer(f"{V}/outlooks/wpc_wssi/MapServer", 4, "wssi"); t = fresh(fs, 30, "Winter storm impacts")
-    c = {"WINTER WEATHER AREA": ("Winter weather area", "#dbe6ee"), "MINOR": ("Minor impacts", "#f7e58b"), "MODERATE": ("Moderate impacts", "#f0973a"), "MAJOR": ("Major impacts", "#d42f35"), "EXTREME": ("Extreme impacts", "#6d479c")}
-    m = Map("Winter Storm Impacts", "Expected impact over the next 3 days", o.region, bool(FIX))
-    for f in sorted(fs, key=lambda f: list(c).index(str(f["properties"]["impact"]).upper()) if str(f["properties"]["impact"]).upper() in c else -1):
-        k = str(f["properties"]["impact"]).upper()
-        if k in c:
-            m.fill(f["geometry"], c[k][1], lw=.2)
-    m.legend("Impact level", list(c.values())[::-1], o.note); m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center (WSSI)", stamp(t))
+def winter(lid, title, key):
+    """NWS Winter Storm Severity Index, overall impact. Layers 1-3 are single days, 4 is all three."""
+    def run(o):
+        fs = layer(f"{V}/outlooks/wpc_wssi/MapServer", lid, key); t = fresh(fs, 30, title)
+        c = {"WINTER WEATHER AREA": ("Winter weather area", "#dbe6ee"), "MINOR": ("Minor impacts", "#f7e58b"), "MODERATE": ("Moderate impacts", "#f0973a"), "MAJOR": ("Major impacts", "#d42f35"), "EXTREME": ("Extreme impacts", "#6d479c")}
+        p = fs[0]["properties"]; a, b = when(p.get("start_time")), when(p.get("end_time"))
+        if not (a and b): print("NOTE wssi times", {k: p.get(k) for k in ("start_time", "end_time", "valid_time", "issue_time")}, flush=True)
+        m = Map(title, f"{stamp(a)} to {stamp(b)}" if a and b else "Expected impact from snow, ice, wind and cold", o.region, bool(FIX)); seen = 0
+        lv = lambda f: str(f["properties"].get("impact")).upper()
+        for f in sorted((f for f in fs if lv(f) in c), key=lambda f: list(c).index(lv(f))):
+            m.fill(f["geometry"], c[lv(f)][1], lw=.2); seen += 1
+        if not seen:
+            raise NoData(f"{title}: no known categories in the data")
+        m.legend("Impact level", list(c.values())[::-1], o.note); m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center, Winter Storm Severity Index", stamp(t))
+    return run
+
+
+CODED = "https://www.wpc.ncep.noaa.gov/basicwx/coded_srp.txt"
+FRONT_KEY = [("Cold front", "#1d4ed8", "line"), ("Warm front", "#d11f1f", "line"), ("Occluded front", "#7c3aed", "line"), ("Trough", "#9a5b13", "dash")]
+
+
+def coded_fronts(d):
+    """Highs, lows and fronts at 12Z on date d from NOAA's coded short-range fronts (reaches about 2 days)."""
+    txt = get(CODED, "coded_srp.txt").decode("utf8", "replace")
+    m = re.search(rf"VALID {d:%Y%m%d}1200Z(.*?)(?=SURFACE PROG VALID|\Z)", txt, re.S)
+    if not m:
+        raise NoData(f"Coded fronts: no chart for {d:%B %-d}")
+    out = {"fronts": [], "H": [], "L": []}; pt = lambda t: (-int(t[3:]) / 10, int(t[:3]) / 10); key = None; groups = []
+    for tok in m.group(1).split():
+        if tok.isalpha():
+            groups.append((tok, []))
+        elif groups:
+            groups[-1][1].append(tok)
+    kinds = {"COLD": "cold", "WARM": "warm", "STNRY": "stationary", "OCFNT": "occluded", "TROF": "trough"}
+    for key, tok in groups:
+        if key in ("HIGHS", "LOWS"):
+            out[key[0]] += [pt(b) for b in tok[1::2] if len(b) >= 6]
+        elif key in kinds and len(tok) > 1:
+            out["fronts"].append((kinds[key], [pt(t) for t in tok if len(t) >= 6]))
+    if not out["fronts"]:
+        raise NoData(f"Coded fronts: none listed for {d:%B %-d}")
+    return out
+
+
+def wpc_chart(name):
+    """WPC's day 3-7 front chart, published only as a picture: its valid date, issue time, front pixels by
+    color, and highs and lows. Stops if the date printed on it can't be read."""
+    import io, subprocess
+    from PIL import Image, ImageFilter
+    im = Image.open(io.BytesIO(get(f"https://www.wpc.ncep.noaa.gov/medr/{name}", name))).convert("RGB")
+    if im.size != (848, 638):
+        raise NoData(f"{name}: NOAA changed the picture's size")
+
+    def read(y0, y1):
+        c = im.convert("L").crop((20, y0, 285, y1)); c = c.resize((c.width * 6, c.height * 6), 3).filter(ImageFilter.GaussianBlur(2))
+        pad = Image.new("L", (c.width + 80, c.height + 80), 255); pad.paste(c, (40, 40))
+        with tempfile.NamedTemporaryFile(suffix=".png") as f:
+            pad.save(f.name); return subprocess.run(["tesseract", f.name, "-", "--psm", "7"], capture_output=True, text=True).stdout
+    txt = read(592, 604); m = re.search(r"12Z\s+([A-Z]{3})\s+([A-Z]{3})\s+(\d{1,2})\s+(\d{4})", txt)
+    try:
+        d = datetime.strptime(" ".join(m.groups()[1:]), "%b %d %Y").date(); assert d.strftime("%a").upper() == m.group(1)
+    except Exception:
+        raise NoData(f"{name}: couldn't read the valid date ({txt.strip()[:40]})")
+    a = np.array(im); a[540:, 700:] = 255; a[560:, :300] = 255
+    is_ = lambda c: (a == c).all(axis=2)
+    mask = {"#9a5b13": is_((255, 130, 71)), "#7c3aed": is_((145, 44, 238)), "#d11f1f": is_((255, 0, 0)), "#1d4ed8": is_((0, 0, 255))}
+    H = np.zeros((15, 14), bool); H[:, :4] = H[:, 10:] = H[5:9] = True
+    L = np.zeros((15, 14), bool); L[:, :4] = L[12:] = True
+    marks = []
+    for ch, g, col in (("H", H, "#1d4ed8"), ("L", L, "#d11f1f")):
+        k = mask[col]; win = np.lib.stride_tricks.sliding_window_view(k, g.shape)
+        on, off = (win & g).sum((2, 3)) / g.sum(), (win & ~g).sum((2, 3)) / (~g).sum(); score = np.where((on > .78) & (off < .45), on - off, 0)
+        while score.max() > 0:
+            y, x = np.unravel_index(score.argmax(), score.shape); marks.append((ch, x + 6.5, y + 7.0)); k[y:y + 15, x:x + 14] &= ~g
+            score[max(0, y - 10):y + 10, max(0, x - 10):x + 10] = 0
+    return d, mask, marks
+
+
+def chart_px_to_map(x, y):
+    """Pixels on the WPC chart to our map. The chart's projection was fitted to its state borders (error under 1 pixel)."""
+    from pyproj import Transformer
+    from basemap import T
+    back = Transformer.from_crs("+proj=stere +lat_0=90 +lat_ts=60 +lon_0=-103.007759 +R=6371200", "EPSG:4326", always_xy=True)
+    lon, lat = back.transform((np.asarray(x) - 382.621613) / 1.02574479e-4, (-293.460946 - np.asarray(y)) / 1.02574479e-4)
+    return T.transform(lon, lat)
+
+
+def chart_ext(n):
+    """Days 4-7: WPC's forecast fronts over the NWS chance of precipitation."""
+    def run(o):
+        from scipy.ndimage import binary_closing, gaussian_filter
+        want = datetime.now(CT).date() + timedelta(days=n - 1); d = None
+        for c in "jklmn":                                  # WPC days 3 to 7
+            try:
+                d, mask, marks = wpc_chart(f"9{c}hwbg_conus.gif")
+            except NoData as e:
+                err = e; continue
+            if d == want:
+                break
+        if d != want:
+            raise NoData(f"National forecast: no WPC chart for {want:%A, %B %-d} yet")
+        gs = []
+        for part in ("VP.001-003/", "VP.004-007/"):
+            ll, out = read_grib(get(NDFD.replace("VP.001-003/", part) + "ds.pop12.bin", part[3:10] + "_pop12.bin")); gs += out
+        if datetime.now(timezone.utc) - max(x[0] for x in gs) > timedelta(hours=18):
+            raise NoData("Chance of precipitation: forecast is too old")
+        gs = [x for x in gs if (x[1] - timedelta(hours=6)).astimezone(CT).date() == d]      # 12-hour periods centered on this day
+        full = any((x[1] - timedelta(hours=6)).astimezone(CT).hour >= 9 for x in gs)         # includes the daytime half
+        m = Map("National Forecast", f"{d:%A, %B %-d, %Y}", o.region, bool(FIX)); cols = ["#d9efd5", "#a6d8a4", "#5fb276", "#2b8459"]
+        if full:
+            pop = np.nanmax(np.stack([x[2] for x in gs]), axis=0)
+            m.contour(*ll, np.where(np.isfinite(pop), np.clip(pop, 0, 100), 0), [30, 50, 70, 90, 101], cols)
+        X, Y = chart_px_to_map(*np.meshgrid((np.arange(848 * 3) + .5) / 3 - .5, (np.arange(638 * 3) + .5) / 3 - .5))
+        for i, (c, k) in enumerate(mask.items()):
+            if k.any():
+                k = k if i == 0 else k | binary_closing(k, np.ones((5, 5)))      # bridge 1-2 pixel gaps where other lines cross
+                z = gaussian_filter(np.kron(k.astype(float), np.ones((3, 3))), 2.1)
+                m.ax.contourf(X, Y, z, levels=[.27, 2], colors=[c], zorder=10 + i * .1)
+        for ch, x, y in marks:
+            mx, my = chart_px_to_map(x, y)
+            if m.ext[0] < mx < m.ext[2] and m.ext[1] < my < m.ext[3]:
+                m.ax.text(mx, my, ch, fontsize=30, weight="bold", ha="center", va="center", color="#1d4ed8" if ch == "H" else "#d11f1f", path_effects=m._halo(3.5), zorder=14)
+        m.ax.set_xlim(m.ext[0], m.ext[2]); m.ax.set_ylim(m.ext[1], m.ext[3])
+        rain = [("90% or more", cols[3]), ("70–90%", cols[2]), ("50–70%", cols[1]), ("30–50%", cols[0])] if full else [("Not yet available", "#f1f4f7")]
+        m.legend("Chance of precipitation", rain + [("Morning fronts", None, "group")] + FRONT_KEY, o.note)
+        m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center (fronts); National Weather Service (precipitation)", stamp(max(x[0] for x in gs)) if gs else None)
+    return run
 
 
 def chart(n):
@@ -514,15 +666,24 @@ def chart(n):
         # NOAA empties these layers for a few minutes while reloading them, which would draw a partly blank
         # map. So read until two readings in a row agree and fronts are present.
         last = None
-        for attempt in range(8):
+        for attempt in range(3):
             got = {nm: layer(svc, ls[f"day {n} {nm}".lower()], f"chart{n}_" + re.sub(r"\W+", "_", nm.lower())) for nm in names}
             counts = [len(v) for v in got.values()]
             if got["Fronts"] and (counts == last or FIX):
                 break
-            last = counts; time.sleep(0 if FIX else 10 if got["Fronts"] else 45)
+            last = counts; time.sleep(0 if FIX else 10)
         else:
-            raise NoData("Forecast chart: NOAA is still reloading this data")
-        t = fresh([f for v in got.values() for f in v], 30, "Forecast chart")
+            # fronts missing for a long time: take them from NOAA's coded file if the precipitation areas are there
+            if counts != last or not any(got[k] for k in ("Rain", "Snow", "Mixed Precipitation", "Rain/Thunderstorms")):
+                raise NoData(f"Forecast chart: day {n} is incomplete at NOAA right now")
+            ds = [x for v in got.values() for f in v for x in re.findall(r"([A-Z][a-z]{2} \d{1,2} \d{4})", str(f["properties"].get("popupconte")))]
+            if not ds:
+                raise NoData(f"Forecast chart: day {n} has no valid date")
+            cf = coded_fronts(datetime.strptime(ds[0], "%b %d %Y").date())
+            mk = lambda g, feat: {"geometry": g, "properties": {"feat": feat, "popupconte": ds[0]}}
+            got["Fronts"] = [mk({"type": "LineString", "coordinates": c}, k) for k, c in cf["fronts"]]
+            got["Highs and Lows"] = [mk({"type": "Point", "coordinates": c}, w) for w, k in (("high", "H"), ("low", "L")) for c in cf[k]]
+        t = fresh([f for v in got.values() for f in v if f["properties"].get("idp_filedate")], 30, "Forecast chart")
         # the chart states its own valid date, e.g. "Cold Front Valid: Fri Morning Dec 18 2026"
         ds = [x for f in got["Fronts"] + got["Highs and Lows"] for x in re.findall(r"([A-Z][a-z]{2} \d{1,2} \d{4})", str(f["properties"].get("popupconte")))]
         if not ds:
@@ -545,7 +706,7 @@ def chart(n):
             h = str(f["properties"].get("feat", "")).lower().startswith("high")
             m.text(*f["geometry"]["coordinates"][:2], "H" if h else "L", fontsize=30, color="#1d4ed8" if h else "#d11f1f", weight="bold", zorder=14)
         items = [(l, c) for k, l, c in fills if got[k]] + [(l, c, "hatch") for k, l, c in hatch if got[k]]
-        items += [("Cold front", "#1d4ed8", "line"), ("Warm front", "#d11f1f", "line"), ("Occluded front", "#7c3aed", "line"), ("Trough", "#9a5b13", "dash")]
+        items += FRONT_KEY
         m.legend("Forecast", items, o.note); m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center", stamp(t))
     return run
 
@@ -581,16 +742,20 @@ MAPS = {  # key: (section, title, function)
  "chart1": ("Forecast", "National forecast, today", chart(1)), "chart2": ("Forecast", "National forecast, tomorrow", chart(2)), "chart3": ("Forecast", "National forecast, day 3", chart(3)),
  "alerts": ("Hazards", "Active watches, warnings and advisories", alerts), 
  "gust3": ("Hazards", "Peak wind gusts", total("ds.wgust.bin", "Peak Wind Gusts", GUST_L, GUST_C, 2.23694, "miles per hour", "max")),
- "qpf1": ("Rain", "Rainfall forecast, day 1", qpf(1, "Rainfall Forecast, Day 1", "qpf1")), "qpf3": ("Rain", "Rainfall forecast, 3 days", qpf(9, "Rainfall Forecast, Next 3 Days", "qpf3")),
- "qpf7": ("Rain", "Rainfall forecast, 7 days", qpf(11, "Rainfall Forecast, Next 7 Days", "qpf7")),
+ "qpf1": ("Rain", "Rainfall forecast, day 1", qpf(1, "Rainfall Forecast, Day 1", "qpf1", 0.25)), "qpf3": ("Rain", "Rainfall forecast, 3 days", qpf(9, "Rainfall Forecast, Next 3 Days", "qpf3", 0.5)),
+ "qpf7": ("Rain", "Rainfall forecast, 7 days", qpf(11, "Rainfall Forecast, Next 7 Days", "qpf7", 1)),
  "high1": ("Temperature", "Next high temperatures", temps("ds.maxt.bin", 0, "Forecast High Temperatures")), "low1": ("Temperature", "Next low temperatures", temps("ds.mint.bin", 0, "Forecast Low Temperatures")),
  "snow3": ("Snow", "Snowfall forecast, next 3 days", total("ds.snow.bin", "Snowfall Forecast, Next 3 Days", SNOW_L, SNOW_C, 39.3701, "inches", "sum", ("{:.1f}", .1))),
- "ice3": ("Snow", "Ice forecast", total("ds.iceaccum.bin", "Ice Accumulation Forecast", ICE_L, ICE_C, .0393701, "inches", "sum")), "winter": ("Snow", "Winter storm impacts, next 3 days", winter),
+ "ice3": ("Snow", "Ice forecast", total("ds.iceaccum.bin", "Ice Accumulation Forecast", ICE_L, ICE_C, .0393701, "inches", "sum")), 
  "sf24": ("Snow", "24-hour snowfall", snowfall("24h")), "sf48": ("Snow", "48-hour snowfall", snowfall("48h")), "sf72": ("Snow", "72-hour snowfall", snowfall("72h")), "sfseason": ("Snow", "Season snowfall", snowfall("season")),
  "snowdep": ("Snow", "Season snowfall compared with normal", snow_departure), "depth": ("Snow", "Snow depth", snodas(1036, "Snow Depth", DEPTH_L, SNOW_C, .0393701, "inches", ("{:.0f}", .5))),
  "swe": ("Snow", "Snow water equivalent", snodas(1034, "Snow Water Equivalent", SWE_L, SWE_C, .0393701, "inches of water")), "melt": ("Snow", "Snow melt, past 24 hours", snodas(1044, "Snow Melt, Past 24 Hours", MELT_L, MELT_C, .000393701, "inches of water")),
+ "wssi1": ("Winter", "Winter storm impacts, day 1", winter(1, "Winter Storm Impacts, Day 1", "wssi")), "wssi2": ("Winter", "Winter storm impacts, day 2", winter(2, "Winter Storm Impacts, Day 2", "wssi")),
+ "wssi3": ("Winter", "Winter storm impacts, day 3", winter(3, "Winter Storm Impacts, Day 3", "wssi")), "winter": ("Winter", "Winter storm impacts, next 3 days", winter(4, "Winter Storm Impacts, Next 3 Days", "wssi")),
+ "winter_alerts": ("Winter", "Winter watches, warnings and advisories", lambda o: alerts(o, ("Winter weather", "Cold"), "Winter Watches, Warnings and Advisories")),
  "drought": ("Drought", "U.S. Drought Monitor", drought), "drought_month": ("Drought", "Monthly drought outlook", drought_outlook(1, "Monthly Drought Outlook", 35, "dom")),
  "drought_season": ("Drought", "Seasonal drought outlook", drought_outlook(4, "Seasonal Drought Outlook", 35, "dos")),
+ **{f"chart{n}": ("Forecast", f"National forecast, day {n}", chart_ext(n)) for n in (4, 5, 6, 7)},
  "rivers": ("Water", "River conditions now", rivers), "rivers_fcst": ("Water", "Highest river level forecast", lambda o: rivers(o, 15, "Highest River Level Forecast", "Peak category in the current National Weather Service river forecasts")),
  "t610": ("Climate", "6–10 day temperature", cpc("cpc_6_10_day_outlk", 0, 1, "6–10 Day Temperature Outlook", 48, "t610")), "p610": ("Climate", "6–10 day precipitation", cpc("cpc_6_10_day_outlk", 1, 0, "6–10 Day Precipitation Outlook", 48, "p610")),
  "t814": ("Climate", "8–14 day temperature", cpc("cpc_8_14_day_outlk", 0, 1, "8–14 Day Temperature Outlook", 48, "t814")), "p814": ("Climate", "8–14 day precipitation", cpc("cpc_8_14_day_outlk", 1, 0, "8–14 Day Precipitation Outlook", 48, "p814")),
@@ -598,15 +763,16 @@ MAPS = {  # key: (section, title, function)
  "tseason": ("Climate", "Seasonal temperature", cpc("cpc_sea_temp_outlk", 0, 1, "Seasonal Temperature Outlook", 840, "tseason")), "pseason": ("Climate", "Seasonal precipitation", cpc("cpc_sea_precip_outlk", 0, 0, "Seasonal Precipitation Outlook", 840, "pseason")),
 }
 
-SECTIONS = ["Forecast", "Hazards", "Rain", "Snow", "Temperature", "Drought", "Water", "Climate"]
+ALSO = {"wssi3": ["Snow"]}      # maps that appear under a second tab
+SECTIONS = ["Forecast", "Hazards", "Rain", "Snow", "Winter", "Temperature", "Drought", "Water", "Climate"]
 MAPS = dict(sorted(MAPS.items(), key=lambda kv: SECTIONS.index(kv[1][0])))
 
 
 
 def source_name(k):
     """Short source line for the web page."""
-    for name, keys in (("National Weather Service", "alerts gust3 snow3 ice3 high1 low1"), ("U.S. Drought Monitor", "drought"), ("NOAA National Water Prediction Service", "rivers rivers_fcst"),
-                       ("NOAA NOHRSC", "sf24 sf48 sf72 sfseason depth swe melt"), ("NOAA Regional Climate Centers", "snowdep"), ("NOAA Weather Prediction Center", "chart1 chart2 chart3 qpf1 qpf3 qpf7 winter")):
+    for name, keys in (("National Weather Service", "alerts winter_alerts gust3 snow3 ice3 high1 low1"), ("U.S. Drought Monitor", "drought"), ("NOAA National Water Prediction Service", "rivers rivers_fcst"),
+                       ("NOAA NOHRSC", "sf24 sf48 sf72 sfseason depth swe melt"), ("NOAA Regional Climate Centers", "snowdep"), ("NOAA Weather Prediction Center", "chart1 chart2 chart3 chart4 chart5 chart6 chart7 qpf1 qpf3 qpf7 winter wssi1 wssi2 wssi3")):
         if k in keys.split():
             return name
     return "NOAA Climate Prediction Center"
@@ -617,6 +783,19 @@ def site(s):
         n, a, b = s.rsplit(",", 2); a, b = float(a), float(b); assert 24 < a < 50 and -126 < b < -66; return n.strip(), a, b
     except Exception:
         raise argparse.ArgumentTypeError('use "Name,latitude,longitude" inside the lower 48')
+
+
+def draw_job(job):
+    keys, folder, built = job; out = []
+    for k in keys:
+        sec, title, fn = MAPS[k]; r = {"section": sec, "title": title, "source": source_name(k), "also": ALSO.get(k, []), "ok": True}
+        o = argparse.Namespace(out=os.path.join(folder, k + ".png"), region=None, site=[], note=[]); t0 = time.time()
+        try:
+            fn(o); r["updated"] = built
+        except Exception as e:
+            r.update(ok=False, error=f"{type(e).__name__}: {e}"[:300])
+        print("OK  " if r["ok"] else "FAIL", k, r.get("error", ""), f"({time.time() - t0:.0f}s)", flush=True); out.append((k, r))
+    return out
 
 
 def main():
@@ -637,13 +816,12 @@ def main():
             print(f"NOT DRAWN: {e}", file=sys.stderr); return 2
         print("saved", o.out); return 0
     os.makedirs(o.out, exist_ok=True); folder = o.out; st = {"built": datetime.now(timezone.utc).isoformat(), "maps": {}}
-    for k, (s, t, fn) in MAPS.items():
-        o.out = os.path.join(folder, k + ".png"); r = {"section": s, "title": t, "source": source_name(k), "ok": True}
-        try:
-            fn(o); r["updated"] = st["built"]
-        except Exception as e:
-            r.update(ok=False, error=f"{type(e).__name__}: {e}"[:300])
-        st["maps"][k] = r; print("OK  " if r["ok"] else "FAIL", k, r.get("error", ""), flush=True)
+    # draw several at once; the three SNODAS maps share one large download, so keep them together
+    same = ["depth", "swe", "melt"]; jobs = [same] + [[k] for k in MAPS if k not in same]
+    from concurrent.futures import ProcessPoolExecutor
+    with ProcessPoolExecutor(max_workers=4) as ex:
+        res = dict(x for part in ex.map(draw_job, [(j, folder, st["built"]) for j in jobs]) for x in part)
+    st["maps"] = {k: res[k] for k in MAPS}
     json.dump(st, open(os.path.join(folder, "status.json"), "w"), indent=1)
     return 0 if all(r["ok"] for r in st["maps"].values()) else 1
 
