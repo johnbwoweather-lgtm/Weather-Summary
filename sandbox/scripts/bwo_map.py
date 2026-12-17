@@ -547,12 +547,12 @@ def chart(n):
         # NOAA empties these layers for a few minutes while reloading them, which would draw a partly blank
         # map. So read until two readings in a row agree and fronts are present.
         last = None
-        for attempt in range(8):
+        for attempt in range(5):
             got = {nm: layer(svc, ls[f"day {n} {nm}".lower()], f"chart{n}_" + re.sub(r"\W+", "_", nm.lower())) for nm in names}
             counts = [len(v) for v in got.values()]
             if got["Fronts"] and (counts == last or FIX):
                 break
-            last = counts; time.sleep(0 if FIX else 10 if got["Fronts"] else 45)
+            last = counts; time.sleep(0 if FIX else 10 if got["Fronts"] else 40)
         else:
             raise NoData("Forecast chart: NOAA is still reloading this data")
         t = fresh([f for v in got.values() for f in v], 30, "Forecast chart")
@@ -656,6 +656,19 @@ def site(s):
         raise argparse.ArgumentTypeError('use "Name,latitude,longitude" inside the lower 48')
 
 
+def draw_job(job):
+    keys, folder, built = job; out = []
+    for k in keys:
+        sec, title, fn = MAPS[k]; r = {"section": sec, "title": title, "source": source_name(k), "also": ALSO.get(k, []), "ok": True}
+        o = argparse.Namespace(out=os.path.join(folder, k + ".png"), region=None, site=[], note=[]); t0 = time.time()
+        try:
+            fn(o); r["updated"] = built
+        except Exception as e:
+            r.update(ok=False, error=f"{type(e).__name__}: {e}"[:300])
+        print("OK  " if r["ok"] else "FAIL", k, r.get("error", ""), f"({time.time() - t0:.0f}s)", flush=True); out.append((k, r))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("map"); ap.add_argument("-o", "--out", default="map.png"); ap.add_argument("--region"); ap.add_argument("--site", action="append", type=site, default=[])
@@ -674,13 +687,12 @@ def main():
             print(f"NOT DRAWN: {e}", file=sys.stderr); return 2
         print("saved", o.out); return 0
     os.makedirs(o.out, exist_ok=True); folder = o.out; st = {"built": datetime.now(timezone.utc).isoformat(), "maps": {}}
-    for k, (s, t, fn) in MAPS.items():
-        o.out = os.path.join(folder, k + ".png"); r = {"section": s, "title": t, "source": source_name(k), "also": ALSO.get(k, []), "ok": True}
-        try:
-            fn(o); r["updated"] = st["built"]
-        except Exception as e:
-            r.update(ok=False, error=f"{type(e).__name__}: {e}"[:300])
-        st["maps"][k] = r; print("OK  " if r["ok"] else "FAIL", k, r.get("error", ""), flush=True)
+    # draw several at once; the three SNODAS maps share one large download, so keep them together
+    same = ["depth", "swe", "melt"]; jobs = [same] + [[k] for k in MAPS if k not in same]
+    from concurrent.futures import ProcessPoolExecutor
+    with ProcessPoolExecutor(max_workers=4) as ex:
+        res = dict(x for part in ex.map(draw_job, [(j, folder, st["built"]) for j in jobs]) for x in part)
+    st["maps"] = {k: res[k] for k in MAPS}
     json.dump(st, open(os.path.join(folder, "status.json"), "w"), indent=1)
     return 0 if all(r["ok"] for r in st["maps"].values()) else 1
 

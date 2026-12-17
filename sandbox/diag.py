@@ -19,3 +19,12 @@ for p in ("PREEPD","CODSRP","CODSUS"):
     for x in (f"https://tgftp.nws.noaa.gov/data/raw/fs/fsus02.kwbc.cod.srp.txt",f"https://forecast.weather.gov/product.php?site=NWS&issuedby={p[3:]}&product={p[:3]}&format=txt&version=1&glossary=0"):
         try: h=g(x).decode("utf8","replace"); m=re.search(r"<pre[^>]*>(.*?)</pre>",h,re.S); print("DIAG",p,x[-60:],repr((m.group(1) if m else h)[:700]))
         except Exception as e: print("DIAG",p,x[-60:],e)
+def ls(p,depth=0):
+    try:
+        h=g(p).decode("utf8","replace"); L=[x for x in dict.fromkeys(re.findall(r'href="([^"?]+)"',h)) if not x.startswith(("/","http",".."))]
+        print("DIAG ls",p,len(L),L[:25],L[-12:] if len(L)>25 else "")
+        if depth:
+            for x in L:
+                if x.endswith("/") and re.search("front|medr|med|fcst|sfc|fop|37|epd",x,re.I): ls(p+x,depth-1)
+    except Exception as e: print("DIAG ls",p,e)
+ls("https://ftp-wpc.ncep.noaa.gov/shapefiles/",2); ls("https://ftp.wpc.ncep.noaa.gov/shapefiles/",0)
