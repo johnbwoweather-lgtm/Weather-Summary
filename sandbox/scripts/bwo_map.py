@@ -240,8 +240,6 @@ def city_values(m, lon, lat, v, fmt="{:.0f}", least=None, names=False):
         i = np.unravel_index(np.nanargmin((lat - la) ** 2 + ((lon - lo) * np.cos(np.radians(la))) ** 2), lat.shape)
         if np.isfinite(v[i]) and abs(lat[i] - la) < .15 and abs(lon[i] - lo) < .25 and (least is None or v[i] >= least):
             done.append((x, y))
-            else:
-                continue
             if names and not m.region:
                 m.point(lo, la, INK, 4, z=12); m.text(lo, la, f"{c} {fmt.format(v[i])}", fontsize=11, va="bottom")
                 continue
