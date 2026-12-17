@@ -194,9 +194,17 @@ def grid_lonlat(ec, g, nx, ny, k):
 
 
 def grids(name):
+    ll, out = read_grib(get(NDFD + name, name))
+    age = (datetime.now(timezone.utc) - max(r for r, _, _ in out)).total_seconds() / 3600
+    if age > 18:
+        raise NoData(f"{name}: forecast is {age:.0f} hours old")
+    return ll, sorted(out, key=lambda r: r[1])
+
+
+def read_grib(raw):
     import eccodes as ec
     with tempfile.NamedTemporaryFile(delete=False) as tf:
-        tf.write(get(NDFD + name, name))
+        tf.write(raw)
     out, ll = [], None
     with open(tf.name, "rb") as fh:
         while (g := ec.codes_grib_new_from_file(fh)) is not None:
@@ -217,11 +225,21 @@ def grids(name):
             out.append((run, end, v[::k, ::k])); ec.codes_release(g)
     os.unlink(tf.name)
     if not out:
-        raise NoData(f"{name}: empty file")
-    age = (datetime.now(timezone.utc) - max(r for r, _, _ in out)).total_seconds() / 3600
-    if age > 18:
-        raise NoData(f"{name}: forecast is {age:.0f} hours old")
-    return ll, sorted(out, key=lambda r: r[1])
+        raise NoData("the grid file was empty")
+    return ll, out
+
+
+def city_values(m, lon, lat, v, fmt="{:.0f}", least=None):
+    """Print the value at cities, skipping any that would crowd or fall below 'least'."""
+    from basemap import CITIES, T
+    done, w = [], m.ext[2] - m.ext[0]
+    for c, la, lo in CITIES:
+        x, y = T.transform(lo, la)
+        if any(abs(x - a) < w * .05 and abs(y - b) < w * .04 for a, b in done) or not m.land.buffer(10000).contains(shape({"type": "Point", "coordinates": (x, y)})):
+            continue
+        i = np.unravel_index(np.nanargmin((lat - la) ** 2 + ((lon - lo) * np.cos(np.radians(la))) ** 2), lat.shape)
+        if np.isfinite(v[i]) and abs(lat[i] - la) < .15 and abs(lon[i] - lo) < .25 and (least is None or v[i] >= least):
+            done.append((x, y)); m.text(lo, la, fmt.format(v[i]), fontsize=13, va="top" if m.region else "center")
 
 
 TEMP_C = ["#3b1a6e", "#5a3a9c", "#6f6bc4", "#4c7fc9", "#5aa3dc", "#8cc7ea", "#bfe2f3", "#d6ecd9", "#b5dba0", "#f7ea9c", "#f9cf6b", "#f3a64a", "#e57436", "#cc4427", "#9c1f1c", "#66101a"]
@@ -239,39 +257,127 @@ def temps(name, n, what):
         d = (end - timedelta(hours=8)).astimezone(CT) if "max" in name else end.astimezone(CT)
         m = Map(what, d.strftime("%A, %B %-d, %Y"), o.region, bool(FIX))
         lv = list(range(-40, 121, 10)); m.contour(lon, lat, np.clip(v, -39.9, 119.9), lv, TEMP_C)
-        # spot values at cities
-        from basemap import CITIES, T
-        done = []
-        for c, la, lo in CITIES:
-            x, y = T.transform(lo, la); w = m.ext[2] - m.ext[0]
-            if any(abs(x - a) < w * .05 and abs(y - b) < w * .045 for a, b in done) or not m.land.buffer(10000).contains(shape({"type": "Point", "coordinates": (x, y)})):
-                continue
-            i = np.unravel_index(np.nanargmin((lat - la) ** 2 + ((lon - lo) * np.cos(np.radians(la))) ** 2), lat.shape)
-            if np.isfinite(v[i]) and abs(lat[i] - la) < .1 and abs(lon[i] - lo) < .15 * (1 if not FIX else 3):
-                done.append((x, y)); m.text(lo, la, f"{v[i]:.0f}", fontsize=13, va="top" if m.region else "center")
+        city_values(m, lon, lat, v)
         lo_, hi_ = np.nanmin(v), np.nanmax(v)
         m.legend("Temperature (°F)", [(f"{a} to {a + 10}", c) for a, c in zip(lv, TEMP_C) if a + 10 > lo_ and a < hi_][::-1], o.note)
         m.sites(o.site); m.save(o.out, "National Weather Service gridded forecast (NDFD)", stamp(run_t))
     return run
 
 
-def total(name, what, levels, colors, scale, unit, how):
+def amount(o, title, sub, lon, lat, v, levels, colors, unit, source, updated, city=None):
+    """Draw a filled-amount map from a grid."""
+    if not np.isfinite(v).any() or np.nanmin(v) < -1 or np.nanmax(v) > levels[-1] * 4:
+        raise NoData(f"{title}: values look wrong ({np.nanmin(v):.1f} to {np.nanmax(v):.1f} {unit})")
+    m = Map(title, sub, o.region, bool(FIX))
+    m.contour(lon, lat, np.where(np.isfinite(v), np.minimum(v, levels[-1] * .999), 0), levels, colors)
+    if city:
+        city_values(m, lon, lat, v, *city)
+    items = [(f"{levels[i]:g} – {levels[i + 1]:g}" if i + 2 < len(levels) else f"{levels[i]:g}+", c) for i, c in enumerate(colors)]
+    m.legend(unit[0].upper() + unit[1:], items[::-1], o.note); m.sites(o.site); m.save(o.out, source, updated)
+
+
+def total(name, what, levels, colors, scale, unit, how, city=None):
     def run(o):
         (lon, lat), gs = grids(name); now = datetime.now(timezone.utc)
         gs = [g for g in gs if now < g[1] <= now + timedelta(hours=72)]
         if not gs:
             raise NoData(f"{what}: no current forecast periods")
-        if gs[-1][1] < now + timedelta(hours=48):
+        if gs[-1][1] < now + timedelta(hours=40):
             raise NoData(f"{what}: the file only reaches {stamp(gs[-1][1])}")
         v = (np.nansum if how == "sum" else np.nanmax)(np.stack([g[2] for g in gs]), axis=0) * scale
-        if np.nanmax(v) > levels[-1] * 3:
-            raise NoData(f"{what}: values look wrong (max {np.nanmax(v):.0f} {unit})")
-        m = Map(what, f"Through {stamp(gs[-1][1])}", o.region, bool(FIX))
-        m.contour(lon, lat, np.where(np.isfinite(v), np.minimum(v, levels[-1] * .999), 0), levels, colors)
-        items = [(f"{levels[i]:g} – {levels[i + 1]:g}" if i + 2 < len(levels) else f"{levels[i]:g}+", c) for i, c in enumerate(colors)]
-        m.legend(unit[0].upper() + unit[1:], items[::-1], o.note)
-        m.sites(o.site); m.save(o.out, "National Weather Service gridded forecast (NDFD)", stamp(max(g[0] for g in gs)))
+        amount(o, what, f"Now through {stamp(gs[-1][1])}", lon, lat, v, levels, colors, unit, "National Weather Service gridded forecast (NDFD)", stamp(max(g[0] for g in gs)), city)
     return run
+
+
+# ------------------------------------------------------------------ observed snow
+def snowfall(kind):
+    """NOHRSC National Snowfall Analysis: '24h', '48h', '72h' or 'season'."""
+    def run(o):
+        now = datetime.now(timezone.utc); err = None
+        for back in range(0, 49, 12):
+            t = now - timedelta(hours=back); t = t.replace(hour=12 if t.hour >= 12 else 0, minute=0, second=0, microsecond=0)
+            if kind == "season":
+                t = t.replace(hour=12) if t.hour == 12 else (t - timedelta(days=1)).replace(hour=12)
+                name = f"sfav2_CONUS_{t.year if t.month >= 10 else t.year - 1}093012_to_{t:%Y%m%d%H}.grb2"
+            else:
+                name = f"sfav2_CONUS_{kind}_{t:%Y%m%d%H}.grb2"
+            try:
+                raw = get(f"https://www.nohrsc.noaa.gov/snowfall/data/{t:%Y%m}/{name}", f"sfav2_{kind}.grb2"); break
+            except NoData as e:
+                err = e
+        else:
+            raise err
+        (lon, lat), out = read_grib(raw); v = out[0][2] * 39.3701
+        if kind == "season":
+            amount(o, "Season Snowfall", f"September 30 through {stamp(t)}", lon, lat, v, SEASON_L, SNOW_C, "inches", "NOAA NOHRSC National Snowfall Analysis", stamp(t), ("{:.0f}", .5))
+        else:
+            h = int(kind[:-1]); amount(o, f"{h}-Hour Snowfall", f"{stamp(t - timedelta(hours=h))} to {stamp(t)}", lon, lat, v, SNOW_L, SNOW_C, "inches", "NOAA NOHRSC National Snowfall Analysis", stamp(t), ("{:.1f}", .1))
+    return run
+
+
+_snodas = {}
+
+
+def snodas(code, title, levels, colors, scale, unit, city=None):
+    """NOHRSC daily snow model (SNODAS): 1036 depth, 1034 water equivalent, 1044 melt."""
+    def run(o):
+        import gzip, io, tarfile
+        if not _snodas:
+            err = None
+            for back in (0, 1, 2):
+                d = datetime.now(timezone.utc) - timedelta(days=back)
+                try:
+                    _snodas.update(d=d, tar=get(f"https://noaadata.apps.nsidc.org/NOAA/G02158/masked/{d:%Y}/{d:%m_%b}/SNODAS_{d:%Y%m%d}.tar", "snodas.tar")); break
+                except NoData as e:
+                    err = e
+            else:
+                raise err
+        with tarfile.open(fileobj=io.BytesIO(_snodas["tar"])) as tf:
+            n = next((n for n in tf.getnames() if f"ssmv1{code}" in n and n.endswith(".dat.gz")), None)
+            if not n:
+                raise NoData(f"{title}: product {code} is not in the file")
+            raw = np.frombuffer(gzip.decompress(tf.extractfile(n).read()), ">i2")
+        if raw.size != 3351 * 6935:
+            raise NoData(f"{title}: unexpected grid size {raw.size}")
+        v = raw.reshape(3351, 6935)[::5, ::5].astype(float); v[v == -9999] = np.nan; v *= scale
+        lon, lat = np.meshgrid(-124.7294 + np.arange(0, 6935, 5) / 120, 52.8708 - np.arange(0, 3351, 5) / 120)
+        d = _snodas["d"]; sub = "24 hours ending" if code == 1044 else "As of"
+        amount(o, title, f"{sub} {stamp(d.replace(hour=6, minute=0))}", lon, lat, v, levels, colors, unit, "NOAA NOHRSC Snow Data Assimilation System (SNODAS)", stamp(d.replace(hour=6, minute=0)), city)
+    return run
+
+
+SNOW_SITES = "KSEA KGEG KPDT KBOI KMSO KFCA KGTF KBIL KHLN KSLC KRNO KFGZ KABQ KDEN KCOS KGJT KCYS KCPR KLND KRAP KFSD KABR KBIS KFAR KGFK KINL KDLH KMSP KRST KDSM KSUX KOMA KLBF KGLD KDDC KTOP KICT KMCI KSTL KSGF KORD KMLI KPIA KMKE KGRB KMQT KANJ KAPN KGRR KDTW KFWA KIND KCVG KCMH KCLE KERI KPIT KBUF KROC KSYR KALB KBTV KCAR KBGR KPWM KCON KBOS KORH KPVD KBDL KNYC KEWR KABE KAVP KPHL KBWI KIAD KCRW KEKN KSDF KBNA KAMA KOKC".split()
+
+
+def snow_departure(o):
+    """Season-to-date snowfall against the 1991-2020 normal at NWS stations (NOAA Regional Climate Centers)."""
+    now = datetime.now(CT); s0 = f"{now.year if now.month >= 7 else now.year - 1}-07-01"
+    rows = None
+    for back in (1, 2):
+        d = (now - timedelta(days=back)).date()
+        el = {"name": "snow", "interval": "dly", "duration": "std", "season_start": "07-01", "reduce": "sum", "maxmissing": 10}
+        q = {"sids": ",".join(SNOW_SITES), "date": f"{d}", "meta": "name,ll", "elems": [el, {**el, "normal": "departure"}]}
+        j = json.loads(get("https://data.rcc-acis.org/MultiStnData?params=" + urllib.parse.quote(json.dumps(q)), "acis.json"))
+        rows = []
+        for r in j.get("data", []):
+            try:
+                val = [0.0 if str(x) == "T" else float(x) for x in (r["data"][0] if isinstance(r["data"][0], list) else r["data"])]
+                rows.append((r["meta"]["name"], *r["meta"]["ll"], *val))
+            except (ValueError, KeyError, TypeError, IndexError):
+                pass
+        if len(rows) >= 40:
+            break
+    if len(rows) < 40:
+        raise NoData(f"Snowfall departure: only {len(rows)} stations reported. {str(j)[:150]}")
+    cols = [(-999, "#8a4b12", "10 or more below"), (-10, "#c98a3d", "5 to 10 below"), (-5, "#ecc88f", "1 to 5 below"), (-1, "#c9ced4", "Within 1 of normal"), (1, "#a5cdea", "1 to 5 above"), (5, "#4183be", "5 to 10 above"), (10, "#173f7a", "10 or more above")]
+    m = Map("Season Snowfall Compared With Normal", f"July 1 through {d:%B %-d, %Y}, at National Weather Service stations", o.region, bool(FIX)); done = []
+    from basemap import T
+    for n, lo, la, tot, dep in sorted(rows, key=lambda r: -abs(r[4])):
+        m.point(lo, la, [c for k, c, _ in cols if dep >= k][-1], 15, edge="#4c5b6c"); x, y = T.transform(lo, la); w = m.ext[2] - m.ext[0]
+        if not any(abs(x - a) < w * .045 and abs(y - b) < w * .032 for a, b in done):
+            done.append((x, y)); m.text(lo, la - .75 * (w / 4.6e6), f"{dep:+.1f}", fontsize=11, zorder=10)
+    m.legend("Inches from normal", [(l, c, "dot") for _, c, l in cols[::-1]], o.note); m.sites(o.site)
+    m.save(o.out, "NOAA Regional Climate Centers (ACIS); normals 1991–2020", None)
 
 
 # ------------------------------------------------------------------ drought and rivers
@@ -337,13 +443,20 @@ def alerts(o):
     if not fs:
         raise NoData("NWS alerts: the service returned no alerts, which can't be trusted; try again in a few minutes")
     fs = [f for f in fs if not re.search(r"marine|gale|small craft|seas|rip current|surf|freezing spray|lakeshore|coastal|statement|outlook", f["properties"].get("prod_type") or "", re.I)]
-    rank = {"advisory": (.38, 3), "watch": (.6, 3.3), "warning": (1, 3.6)}; used = {}
+    rank = {"advisory": (.38, 3), "watch": (.6, 3.3), "warning": (1, 3.6)}; used = {}; groups = {}
     m = Map("Active Watches, Warnings and Advisories", f"In effect {stamp(datetime.now(timezone.utc))}", o.region, bool(FIX))
     for f in fs:
         p = f["properties"]["prod_type"]; lvl = next((k for k in rank if k in p.lower()), "advisory")
         nm, _, c = next(h for h in HAZ if re.search(h[1], p, re.I)); g = m.fill(f["geometry"], c, rank[lvl][0], lw=.15, z=rank[lvl][1])
         if g.intersects(m.land):
-            used[nm] = c
+            used[nm] = c; groups.setdefault(p, (c, lvl, []))[2].append(g)
+    from shapely.ops import unary_union
+    order = {"warning": 0, "watch": 1, "advisory": 2}; tags = []
+    for p, (c, lvl, gs) in groups.items():
+        # largest connected area of this alert type, within the map
+        u = unary_union([g.buffer(4000) for g in gs]).intersection(m.land); parts = list(getattr(u, "geoms", [u]))
+        if parts and not u.is_empty: tags.append((order[lvl], -max(q.area for q in parts), p, c, max(parts, key=lambda q: q.area)))
+    m.tags([(p, c, g) for _, _, p, c, g in sorted(tags, key=lambda r: r[:2])])
     items = [(nm, c) for nm, _, c in HAZ if nm in used] or [("None in this area", "#f1f4f7")]
     m.legend("Hazard", items + [("Shade", None, "group"), ("Warning", "#4a5563"), ("Watch", "#929aa3"), ("Advisory", "#bbc0c6")], o.note); m.sites(o.site)
     m.save(o.out, "National Weather Service", stamp(datetime.now(timezone.utc)))
@@ -371,8 +484,14 @@ def chart(n):
                 raise NoData(f"Forecast chart: layer '{k}' is missing from the NOAA service")
             got[nm] = layer(svc, ls[k], f"chart{n}_" + re.sub(r"\W+", "_", nm.lower()))
         t = fresh([f for v in got.values() for f in v], 30, "Forecast chart")
-        d = datetime.now(CT) + timedelta(days=n - 1)
-        m = Map("National Forecast", d.strftime("%A, %B %-d, %Y") + "  ·  Fronts, pressure and precipitation", o.region, bool(FIX))
+        # the chart states its own valid date, e.g. "Cold Front Valid: Fri Morning Dec 18 2026"
+        ds = [x for f in got["Fronts"] + got["Highs and Lows"] for x in re.findall(r"([A-Z][a-z]{2} \d{1,2} \d{4})", str(f["properties"].get("popupconte")))]
+        if not ds:
+            raise NoData("Forecast chart: no valid date in the data")
+        d = datetime.strptime(ds[0], "%b %d %Y")
+        if d.date() < datetime.now(CT).date():
+            raise NoData(f"Forecast chart: day {n} is for {d:%B %-d}, which has passed")
+        m = Map("National Forecast", d.strftime("%A, %B %-d, %Y"), o.region, bool(FIX))
         fills = [("Snow", "Snow", "#a9cdf0"), ("Mixed Precipitation", "Wintry mix", "#c3b1e1"), ("Rain", "Rain", "#bfe3bb"), ("Rain/Thunderstorms", "Rain and thunderstorms", "#57ab69")]   # later ones on top, as NOAA draws them
         hatch = [("Severe Thunderstorms Possible", "Severe storms possible", "#c77700"), ("Heavy Rain/Flash Flooding Possible", "Flash flooding possible", "#c01f1f"), ("Freezing Rain Possible", "Freezing rain possible", "#8e24aa"), ("Heavy Snow Possible", "Heavy snow possible", "#1d4ed8"), ("Critical Fire Weather Possible", "Critical fire weather possible", "#7a4b2a")]
         for k, _, c in fills:
@@ -413,17 +532,26 @@ def custom(o):
 
 
 SNOW_L, SNOW_C = [.1, 1, 2, 4, 6, 8, 12, 18, 24, 60], ["#e6eef5", "#c5dcee", "#93bfe0", "#5c98cd", "#3470b3", "#24508f", "#5b3a94", "#8c3d99", "#c2578f"]
+SEASON_L = [.1, 2, 6, 12, 24, 36, 60, 100, 150, 400]
+ICE_L, ICE_C = [.01, .1, .25, .5, .75, 1, 3], ["#ead9f2", "#d0a9e0", "#b072c9", "#8e3fae", "#6a1f8a", "#430b5c"]
+SWE_L, SWE_C = [.1, .5, 1, 2, 4, 8, 16, 32, 100], ["#e3f1f3", "#bfe0e6", "#8fc9d6", "#56a9c0", "#2f85a6", "#1f6389", "#24437a", "#3d2a66"]
+MELT_L, MELT_C = [.01, .1, .25, .5, 1, 2, 10], ["#fdeccb", "#f8cf8a", "#f0a64f", "#e07a2f", "#b94a1e", "#7a2412"]
+DEPTH_L = [.5, 2, 4, 8, 12, 20, 36, 60, 100, 400]
 GUST_L, GUST_C = [25, 35, 45, 55, 65, 75, 100], ["#f6e7b8", "#efc66a", "#e39a3b", "#cf6427", "#a93226", "#6e1423"]
 MAPS = {  # key: (section, title, function)
  "chart1": ("Hazards", "National forecast, today", chart(1)), "chart2": ("Hazards", "National forecast, tomorrow", chart(2)), "chart3": ("Hazards", "National forecast, day 3", chart(3)),
- "alerts": ("Hazards", "Active watches, warnings and advisories", alerts), "winter": ("Hazards", "Winter storm impacts, next 3 days", winter),
- "gust3": ("Hazards", "Peak wind gusts, next 3 days", total("ds.wgust.bin", "Peak Wind Gusts, Next 3 Days", GUST_L, GUST_C, 2.23694, "miles per hour", "max")),
- "qpf1": ("Rain, snow and temperature", "Rainfall forecast, day 1", qpf(1, "Rainfall Forecast, Day 1", "qpf1")), "qpf3": ("Rain, snow and temperature", "Rainfall forecast, 3 days", qpf(9, "Rainfall Forecast, Next 3 Days", "qpf3")),
- "qpf7": ("Rain, snow and temperature", "Rainfall forecast, 7 days", qpf(11, "Rainfall Forecast, Next 7 Days", "qpf7")),
- "snow3": ("Rain, snow and temperature", "Snowfall forecast, 3 days", total("ds.snow.bin", "Snowfall Forecast, Next 3 Days", SNOW_L, SNOW_C, 39.3701, "inches", "sum")),
- "high1": ("Rain, snow and temperature", "Next high temperatures", temps("ds.maxt.bin", 0, "Forecast High Temperatures")), "low1": ("Rain, snow and temperature", "Next low temperatures", temps("ds.mint.bin", 0, "Forecast Low Temperatures")),
- "drought": ("Drought and water", "U.S. Drought Monitor", drought), "drought_month": ("Drought and water", "Monthly drought outlook", drought_outlook(1, "Monthly Drought Outlook", 35, "dom")),
- "drought_season": ("Drought and water", "Seasonal drought outlook", drought_outlook(4, "Seasonal Drought Outlook", 35, "dos")), "rivers": ("Drought and water", "River conditions", rivers),
+ "alerts": ("Hazards", "Active watches, warnings and advisories", alerts), "rivers": ("Hazards", "River conditions", rivers),
+ "gust3": ("Hazards", "Peak wind gusts", total("ds.wgust.bin", "Peak Wind Gusts", GUST_L, GUST_C, 2.23694, "miles per hour", "max")),
+ "qpf1": ("Rain and temperature", "Rainfall forecast, day 1", qpf(1, "Rainfall Forecast, Day 1", "qpf1")), "qpf3": ("Rain and temperature", "Rainfall forecast, 3 days", qpf(9, "Rainfall Forecast, Next 3 Days", "qpf3")),
+ "qpf7": ("Rain and temperature", "Rainfall forecast, 7 days", qpf(11, "Rainfall Forecast, Next 7 Days", "qpf7")),
+ "high1": ("Rain and temperature", "Next high temperatures", temps("ds.maxt.bin", 0, "Forecast High Temperatures")), "low1": ("Rain and temperature", "Next low temperatures", temps("ds.mint.bin", 0, "Forecast Low Temperatures")),
+ "snow3": ("Snow", "Snowfall forecast, next 3 days", total("ds.snow.bin", "Snowfall Forecast, Next 3 Days", SNOW_L, SNOW_C, 39.3701, "inches", "sum", ("{:.1f}", .1))),
+ "ice3": ("Snow", "Ice forecast", total("ds.iceaccum.bin", "Ice Accumulation Forecast", ICE_L, ICE_C, 39.3701, "inches", "sum")), "winter": ("Snow", "Winter storm impacts, next 3 days", winter),
+ "sf24": ("Snow", "24-hour snowfall", snowfall("24h")), "sf48": ("Snow", "48-hour snowfall", snowfall("48h")), "sf72": ("Snow", "72-hour snowfall", snowfall("72h")), "sfseason": ("Snow", "Season snowfall", snowfall("season")),
+ "snowdep": ("Snow", "Season snowfall compared with normal", snow_departure), "depth": ("Snow", "Snow depth", snodas(1036, "Snow Depth", DEPTH_L, SNOW_C, .0393701, "inches", ("{:.0f}", .5))),
+ "swe": ("Snow", "Snow water equivalent", snodas(1034, "Snow Water Equivalent", SWE_L, SWE_C, .0393701, "inches of water")), "melt": ("Snow", "Snow melt, past 24 hours", snodas(1044, "Snow Melt, Past 24 Hours", MELT_L, MELT_C, .000393701, "inches of water")),
+ "drought": ("Drought", "U.S. Drought Monitor", drought), "drought_month": ("Drought", "Monthly drought outlook", drought_outlook(1, "Monthly Drought Outlook", 35, "dom")),
+ "drought_season": ("Drought", "Seasonal drought outlook", drought_outlook(4, "Seasonal Drought Outlook", 35, "dos")),
  "t610": ("Climate outlooks", "6–10 day temperature", cpc("cpc_6_10_day_outlk", 0, 1, "6–10 Day Temperature Outlook", 48, "t610")), "p610": ("Climate outlooks", "6–10 day precipitation", cpc("cpc_6_10_day_outlk", 1, 0, "6–10 Day Precipitation Outlook", 48, "p610")),
  "t814": ("Climate outlooks", "8–14 day temperature", cpc("cpc_8_14_day_outlk", 0, 1, "8–14 Day Temperature Outlook", 48, "t814")), "p814": ("Climate outlooks", "8–14 day precipitation", cpc("cpc_8_14_day_outlk", 1, 0, "8–14 Day Precipitation Outlook", 48, "p814")),
  "tmonth": ("Climate outlooks", "Monthly temperature", cpc("cpc_mthly_temp_outlk", 0, 1, "Monthly Temperature Outlook", 840, "tmonth")), "pmonth": ("Climate outlooks", "Monthly precipitation", cpc("cpc_mthly_precip_outlk", 0, 0, "Monthly Precipitation Outlook", 840, "pmonth")),

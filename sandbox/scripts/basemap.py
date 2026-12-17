@@ -175,6 +175,31 @@ class Map:
         if self.ext[0] < x < self.ext[2] and self.ext[1] < y < self.ext[3]:
             self.ax.text(x, y, s, **{"fontsize": 13, "weight": "bold", "ha": "center", "va": "center", "color": INK, "path_effects": self._halo(3.5), "zorder": 12, **k})
 
+    def tags(self, items):
+        """White labels with colored borders, as on the BWO Daily Weather Hazards map.
+        items: [(text, color, projected area)], most important first; each goes in the most open spot of its area."""
+        x0, y0, x1, y1 = self.ext; u = (x1 - x0) / 100; placed = []
+        for text, color, g in items:
+            g = g.intersection(box(*self.ext))
+            if g.is_empty:
+                continue
+            big = max(getattr(g, "geoms", [g]), key=lambda q: q.area)
+            p = big.representative_point() if big.area else big.centroid
+            w, h = len(text) * .98 + 2.4, 3.1
+            hit = lambda a, b: any(abs(a - q[0]) < (w + q[2]) / 2 * u + .4 * u and abs(b - q[1]) < (h + .5) * u for q in placed)
+            opts = [(0, 0)] + [(dx, dy) for r in range(1, 9) for dy in (r * 3.7, -r * 3.7) for dx in (0, 7, -7)]
+            for dx, dy in opts:
+                cx = min(max(p.x + dx * u, x0 + (w / 2 + .5) * u), x1 - (w / 2 + .5) * u); cy = min(max(p.y + dy * u, y0 + h * u), y1 - h * u)
+                if not hit(cx, cy):
+                    break
+            else:
+                continue
+            placed.append((cx, cy, w))
+            if np.hypot(cx - p.x, cy - p.y) > 2 * u:
+                self.ax.plot([p.x, cx], [p.y, cy], color=color, lw=1.4, zorder=14); self.ax.plot(p.x, p.y, "o", ms=4.5, color=color, zorder=14)
+            self.ax.text(cx, cy, text, ha="center", va="center", fontsize=11.5, weight="bold", color=INK, zorder=15,
+                         bbox=dict(boxstyle="round,pad=0.35,rounding_size=0.3", facecolor="white", edgecolor=color, lw=1.8))
+
     def sites(self, sites):
         """Client locations: [(name, lat, lon), ...]"""
         for name, lat, lon in sites:
@@ -183,7 +208,7 @@ class Map:
             self.ax.annotate(name, (x, y), xytext=(9, 0), textcoords="offset points", va="center", fontsize=12.5, weight="bold", color=NAVY, path_effects=self._halo(3.5), zorder=13)
 
     def front(self, coords, kind):
-        """Weather front with pips. Pip side: cold toward the south/east, warm toward the north/east."""
+        """Weather front with pips on the left of the drawing direction, which is how NOAA digitizes them."""
         c = np.array([T.transform(x, y) for x, y, *_ in coords])
         if len(c) < 2:
             return
@@ -206,12 +231,9 @@ class Map:
         if kind == "trough":
             return
         size = (self.ext[2] - self.ext[0]) * .0075
-        nx, ny = -(y[-1] - y[0]), x[-1] - x[0]
-        toward = {"cold": (.8, -.6), "stationary": (.5, -.86)}.get(kind, (.5, .86))
-        flip = 1 if nx * toward[0] + ny * toward[1] >= 0 else -1
         for j, i in enumerate(range(step // 2, n - 1, step)):
             t = np.array([x[min(i + 1, n - 1)] - x[i - 1], y[min(i + 1, n - 1)] - y[i - 1]]); t /= np.hypot(*t) or 1
-            nrm = np.array([-t[1], t[0]]) * flip; o = np.array([x[i], y[i]])
+            nrm = np.array([-t[1], t[0]]); o = np.array([x[i], y[i]])
             tri = {"cold": True, "warm": False}.get(kind, j % 2 == 0); colr = col
             if kind == "stationary":
                 colr = blue if tri else red; nrm = nrm if tri else -nrm
