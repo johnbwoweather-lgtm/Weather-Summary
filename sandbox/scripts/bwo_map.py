@@ -667,7 +667,7 @@ def pattern(n):
         if not 4400 < np.nanmin(z) < np.nanmax(z) < 6200:
             raise NoData("GEFS: 500 mb heights out of range")
         local = t.astimezone(CT); o.title = f"{local:%A, %B %-d}: Jet stream pattern"
-        m = Map(f"{local:%A, %B %-d}: Jet Stream Pattern", f"Ensemble average, {local:%-I %p} CT  ·  500 mb heights compared with normal, with the jet stream highlighted", None, False, True)
+        m = Map(f"{local:%A, %B %-d}: Jet Stream Pattern", f"Ensemble average, {local:%-I %p} CT  ·  500 mb heights compared with normal; H and L mark the strongest departures", None, False, True)
         x0, y0, x1, y1 = m.ext; X, Y = np.meshgrid(np.linspace(x0, x1, 320), np.linspace(y0, y1, 185)); lon, lat = Transformer.from_crs(NA_CRS, "EPSG:4326", always_xy=True).transform(X, Y)
         at = lambda g, k: map_coordinates(np.hstack([g, g[:, :1]]), [(90 - lat) * k, (lon % 360) * k], order=1, mode="nearest")
         c = np.load(os.path.join(HERE, "data", "z500_normal.npz"))["z"].astype(float)          # every 5 days, 2.5 degree grid
@@ -680,15 +680,27 @@ def pattern(n):
         for tx in m.ax.clabel(cl, fmt="%d", fontsize=10, inline=True):
             tx.set_path_effects(m._halo(2.5))
         from basemap import pe
-        m.ax.contourf(X, Y, sp, levels=[75, 100, 400], colors=["#7c3aed", "#5b21b6"], alpha=.2, zorder=8)
-        m.ax.contour(X, Y, sp, levels=[75], colors="#5b21b6", linewidths=2.6, zorder=9)
         e = .05; ex, ey = T_NA.transform(lon + e / np.cos(np.radians(lat)), lat); nx, ny = T_NA.transform(lon, lat + e)
         ux, uy, vx, vy = ex - X, ey - Y, nx - X, ny - Y; su, sv = np.hypot(ux, uy), np.hypot(vx, vy); weak = sp < 78
         if (~weak).sum() > 60:
-            st = m.ax.streamplot(X, Y, np.ma.array(U * ux / su + V * vx / sv, mask=weak), np.ma.array(U * uy / su + V * vy / sv, mask=weak), color="#2e1065", linewidth=3.4, density=(.55, .4), minlength=.12, arrowsize=2.4, arrowstyle="-|>", zorder=10)
+            st = m.ax.streamplot(X, Y, np.ma.array(U * ux / su + V * vx / sv, mask=weak), np.ma.array(U * uy / su + V * vy / sv, mask=weak), color="#111111", linewidth=3.4, density=(.55, .4), minlength=.12, arrowsize=2.4, arrowstyle="-|>", zorder=10)
             st.lines.set_path_effects([pe.withStroke(linewidth=5.5, foreground="white"), pe.Normal()])
+        # H and L at the middle of each sizable area 180+ meters above or below normal
+        from scipy.ndimage import center_of_mass, label
+        cell = (X[0, 1] - X[0, 0]) * (Y[1, 0] - Y[0, 0])
+        for ch, d, col in (("H", dep, "#1d4ed8"), ("L", -dep, "#c81e1e")):
+            lab, k = label(d >= 180)
+            for q in range(1, k + 1):
+                on = lab == q
+                if on.sum() * cell < 1.5e11:
+                    continue
+                cy, cx = center_of_mass(np.where(on, d - 150, 0))
+                if not on[int(round(cy)), int(round(cx))]:                       # curved area: use its strongest point
+                    cy, cx = np.unravel_index(np.where(on, d, -1e9).argmax(), d.shape)
+                px = np.clip(X[0, int(round(cx))], x0 + .03 * (x1 - x0), x1 - .03 * (x1 - x0)); py = np.clip(Y[int(round(cy)), 0], y0 + .05 * (y1 - y0), y1 - .05 * (y1 - y0))
+                m.ax.text(px, py, ch, fontsize=38, weight="bold", color=col, ha="center", va="center", path_effects=m._halo(5), zorder=14)
         m.ax.set_xlim(x0, x1); m.ax.set_ylim(y0, y1)
-        items = [("Jet stream, 75+ mph", "#ded0f7"), ("Jet stream, 100+ mph", "#b9a2e2"), ("500 mb height (dam)", "#5b6776", "line"), ("Height vs. normal (meters)", None, "group")]
+        items = [("Jet stream (75+ mph)", "#111111", "line"), ("500 mb height (dam)", "#5b6776", "line"), ("Height vs. normal (meters)", None, "group")]
         items += [("Near normal" if a == -60 else f"{a} – {b} above" if a > 0 and b < 600 else f"{a}+ above" if a > 0 else f"{-b} – {-a} below" if a > -600 else f"{-b}+ below", k) for a, b, k in zip(ANOM_L, ANOM_L[1:], ANOM_C)][::-1]
         m.legend("Upper-air pattern", items, o.note); m.save(o.out, "NOAA Global Ensemble Forecast System (GEFS); normals from NCEP/NCAR Reanalysis, 1991–2020", stamp(cyc))
     return run
