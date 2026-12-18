@@ -1446,7 +1446,7 @@ def draw_job(job):
             t = datetime.fromisoformat(e["updated"]).astimezone(CT); src = os.path.join(OLD["dir"], k + ".png")
             if t.date() == datetime.now(CT).date() and t.hour >= 10 and os.path.exists(src):
                 import shutil
-                shutil.copy(src, os.path.join(folder, k + ".png")); out.append((k, e)); print("SAME", k, flush=True); continue
+                shutil.copy(src, os.path.join(folder, k + ".png")); out.append((k, {**e, "section": MAPS[k][0], "also": ALSO.get(k, [])})); print("SAME", k, flush=True); continue
         sec, title, fn = MAPS[k]; r = {"section": sec, "title": title, "source": source_name(k), "also": ALSO.get(k, []), "ok": True, **({"group": group(k)} if group(k) else {})}
         o = argparse.Namespace(out=os.path.join(folder, k + ".png"), region=None, site=[], note=[]); t0 = time.time()
         try:
