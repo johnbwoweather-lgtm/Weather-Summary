@@ -142,6 +142,34 @@ def season(s):
     return f"{n[i % 12]} – {n[(i + 2) % 12]} {m.group(2)}" if i >= 0 else s
 
 
+def strong_areas(m, fs, temp, winter_half, least=50):
+    """Name each sizable area where the odds reach 50% or more: Cold/Mild or Dry/Wet (Cool/Warm from April to October)."""
+    from shapely.ops import polylabel, unary_union
+    from basemap import project
+    words = {("a", 1): ("Mild" if winter_half else "Warm", "#a3220f"), ("b", 1): ("Cold" if winter_half else "Cool", "#0f4c97"), ("a", 0): ("Wet", "#0f6b33"), ("b", 0): ("Dry", "#7a4b12")}
+    for side in "ab":
+        by = {}
+        for f in fs:
+            pr = float(f["properties"].get("prob") or 0)
+            if str(f["properties"].get("cat", "")).lower().startswith("above" if side == "a" else "below") and pr >= least - .5:
+                g = project(shape(f["geometry"])).buffer(0).intersection(m.land)
+                if not g.is_empty: by.setdefault(pr, []).append(g)
+        if not by:
+            continue
+        levels = sorted(by); area = unary_union([g.buffer(2000) for v in by.values() for g in v])
+        for part in getattr(area, "geoms", [area]):
+            if part.area < (1.2e11 if not m.region else .06 * m.land.area):
+                continue
+            # center the word on the strongest level that is big enough to hold it
+            for lv in levels[::-1]:
+                core = unary_union([g for k in levels if k >= lv for g in by[k]]).intersection(part); polys = [q for q in getattr(core, "geoms", [core]) if q.geom_type == "Polygon"]
+                big = max(polys, key=lambda q: q.area, default=None)
+                if big is not None and (big.area > 1e11 or lv == levels[0]):
+                    break
+            c = polylabel(big, 20000); word, col = words[(side, int(bool(temp)))]
+            m.ax.text(c.x, c.y, word, fontsize=27, weight="bold", color=col, ha="center", va="center", path_effects=m._halo(5), zorder=14)
+
+
 def cpc(svc, lid, temp, title, hours, key):
     def run(o):
         fs = layer(f"{V}/outlooks/{svc}/MapServer", lid, key); t = fresh(fs, hours, title)
@@ -158,6 +186,8 @@ def cpc(svc, lid, temp, title, hours, key):
                 m.fill(f["geometry"], col); seen.add((c[:5], lev))
         if not seen:
             raise NoData(f"{title}: no known categories in the data")
+        if re.search(r"\d+–\d+ Day", title):
+            t0 = when(p.get("start_date")) or datetime.now(timezone.utc); strong_areas(m, fs, temp, t0.month in (11, 12, 1, 2, 3))
         names = ("Warmer", "Cooler") if temp else ("Wetter", "Drier")
         items = []
         for nm, ramp, c in ((names[0], hi, "above"), (names[1], lo, "below")):
