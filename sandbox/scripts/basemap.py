@@ -89,7 +89,7 @@ def geom_path(geom):
 class Map:
     """One 16:9 page. Draw data with fill()/contour()/points(), then legend() and save()."""
 
-    def __init__(self, title, subtitle, region=None, sample=False, na=False):
+    def __init__(self, title, subtitle, region=None, sample=False, na=False, wide=False):
         self.fig = plt.figure(figsize=(16, 9), facecolor="white")
         self.region = None
         tr = T_NA if na else T
@@ -113,17 +113,17 @@ class Map:
         draw_logo(f, [0.755, 0.895, 0.215, 0.05])
         f.patches.append(Rectangle((0.03, 0.838), 0.94, 0.0015, transform=f.transFigure, facecolor=RULE))
         # map frame, keeping true proportions
-        ax = self.ax = f.add_axes([0.025, 0.075, 0.735, 0.75]); ax.axis("off")
+        ax = self.ax = f.add_axes([0.03 if wide else 0.025, 0.075, 0.94 if wide else 0.735, 0.75]); ax.axis("off")
         x0, y0, x1, y1 = self.land.bounds
         pad = 0.03 * max(x1 - x0, y1 - y0)
         x0, y0, x1, y1 = x0 - pad, y0 - pad, x1 + pad, y1 + pad
-        want = (0.735 * 16) / (0.75 * 9); have = (x1 - x0) / (y1 - y0)
+        want = ((0.94 if wide else 0.735) * 16) / (0.75 * 9); have = (x1 - x0) / (y1 - y0)
         if have < want:
             d = ((y1 - y0) * want - (x1 - x0)) / 2; x0 -= d; x1 += d
         else:
             d = ((x1 - x0) / want - (y1 - y0)) / 2; y0 -= d; y1 += d
         if na:
-            x0, x1, y0, y1 = -5.4e6, 5.4e6, -3.35e6, -3.35e6 + 10.8e6 / want
+            half = 6.9e6 if wide else 5.4e6; x0, x1, y0, y1 = -half, half, -3.35e6, -3.35e6 + 2 * half / want
         ax.set_xlim(x0, x1); ax.set_ylim(y0, y1); self.ext = (x0, y0, x1, y1)
         self.clip = PathPatch(geom_path(self.land), transform=ax.transData, facecolor=LAND, edgecolor="none", zorder=1)
         ax.add_patch(self.clip)
