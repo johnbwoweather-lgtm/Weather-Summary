@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-inter && pip install -q matplotlib numpy pyproj shapely eccodes netCDF4 scipy pyshp opencv-python-headless
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-inter tesseract-ocr && pip install -q matplotlib numpy pyproj shapely eccodes netCDF4 scipy pyshp opencv-python-headless
       - run: python sandbox/scripts/bwo_map.py all -o out --only tv || true
       - run: |
           cat out/status.json; cd out && git init -q -b tv-forecast-preview && git add -A

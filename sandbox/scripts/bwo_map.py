@@ -594,43 +594,49 @@ def jet(n, na=False):
     return run
 
 
-def tv(n):
-    """TV-style map at 18Z from the NOAA GFS model: pressure, thickness and precipitation type, n-th day from the next 18Z."""
-    def run(o):
-        import tv as style
-        now = datetime.now(timezone.utc); t = now.replace(hour=18, minute=0, second=0, microsecond=0)
-        if now - t > timedelta(hours=2):
-            t += timedelta(days=1)
-        t += timedelta(days=n - 1); c0 = (now - timedelta(hours=4)).replace(minute=0, second=0, microsecond=0); c0 -= timedelta(hours=c0.hour % 6); err = None
-        want = [("slp", "PRMSL", "mean sea level", "0p50"), ("z500", "HGT", "500 mb", "0p50"), ("z1000", "HGT", "1000 mb", "0p50")] + [(k, v, "surface", "0p25") for k, v in (("rate", "PRATE"), ("snow", "CSNOW"), ("sleet", "CICEP"), ("ice", "CFRZR"), ("rain", "CRAIN"))]
-        for back in range(0, 25, 6):
-            cyc = c0 - timedelta(hours=back); g = {}
-            try:
-                for res in ("0p50", "0p25"):
-                    url = GFS.format(cyc, int((t - cyc).total_seconds() // 3600)).replace("0p50", res)
-                    idx = [x.split(":") for x in get(url + ".idx", f"gfs_{res}.idx").decode().splitlines()]
-                    for key, var, lev, r in want:
-                        if r == res:          # the value at that hour, not the several-hour average
-                            i = next(i for i, x in enumerate(idx) if x[3] == var and x[4] == lev and re.fullmatch(r"\d+ (hour|day) fcst", x[5]))
-                            ll, out = read_grib(get(url, f"gfs_{key}.grb2", f"{idx[i][1]}-{int(idx[i + 1][1]) - 1}"), 1440); g[key] = out[0][2]
-                            if out[0][1] != t and not FIX:
-                                raise NoData(f"file is for {stamp(out[0][1])}, not {stamp(t)}")
-                            if abs(ll[1][0, 0] - 90) > .01 or abs(ll[0][0, 0]) > .01:
-                                raise NoData("the model grid has changed")
-                break
-            except (NoData, StopIteration, IndexError) as e:
-                err = e
-        else:
-            raise NoData(f"TV forecast: no GFS forecast for {t:%B %-d} ({err})")
+def gfs_precip(t):
+    """Precipitation rate (inches per hour) and rain, snow and ice flags at time t from the newest NOAA GFS run before it."""
+    now = datetime.now(timezone.utc); c0 = (now - timedelta(hours=4)).replace(minute=0, second=0, microsecond=0); c0 -= timedelta(hours=c0.hour % 6); err = None
+    for back in range(0, 49, 6):
+        cyc = c0 - timedelta(hours=back); g = {}
+        if cyc >= t:                                           # the rate needs at least a few hours of lead
+            continue
+        if err and back > 30:
+            break
+        url = GFS.format(cyc, int((t - cyc).total_seconds() // 3600)).replace("0p50", "0p25")
+        try:
+            idx = [x.split(":") for x in get(url + ".idx", "gfs_0p25.idx").decode().splitlines()]
+            for key, var in (("rate", "PRATE"), ("snow", "CSNOW"), ("sleet", "CICEP"), ("ice", "CFRZR"), ("rain", "CRAIN")):
+                i = next(i for i, x in enumerate(idx) if x[3] == var and x[4] == "surface" and re.fullmatch(r"\d+ (hour|day) fcst", x[5]))      # the value at that hour, not an average
+                ll, out = read_grib(get(url, f"gfs_{key}.grb2", f"{idx[i][1]}-{int(idx[i + 1][1]) - 1}"), 1440); g[key] = out[0][2]
+                if out[0][1] != t and not FIX:
+                    raise NoData(f"file is for {stamp(out[0][1])}, not {stamp(t)}")
+                if g[key].shape != (721, 1440) or abs(ll[1][0, 0] - 90) > .01 or abs(ll[0][0, 0]) > .01:
+                    raise NoData("the model grid has changed")
+            break
+        except (NoData, StopIteration, IndexError) as e:
+            err = e
+    else:
+        err = err or "no run"; g = {}
+    if len(g) < 5:
+        raise NoData(f"TV forecast: no GFS precipitation for {stamp(t)} ({err})")
+    rate = g["rate"] * 141.732                                 # mm per second to inches per hour
+    if not (rate.min() >= -.01 and rate.max() < 20):
+        raise NoData("TV forecast: the model values look wrong")
+    return cyc, (rate, g["rain"], g["snow"], np.maximum(g["sleet"], g["ice"]))
 
-        def fine(a):                                                       # half-degree to quarter-degree grid
-            a = np.stack([a, (a + np.roll(a, -1, 1)) / 2], 2).reshape(361, 1440); b = np.empty((721, 1440)); b[::2] = a; b[1::2] = (a[:-1] + a[1:]) / 2; return b
-        slp, thick, rate = fine(g["slp"] / 100), fine((g["z500"] - g["z1000"]) / 10), g["rate"] * 141.732      # mm/s to inches per hour
-        if not (850 < slp.min() and slp.max() < 1100 and 440 < thick.min() and thick.max() < 620 and -.01 <= rate.min() and rate.max() < 20):
-            raise NoData("TV forecast: the model values look wrong")
-        local = t.astimezone(CT); o.title = f"{local:%A, %B %-d}: TV forecast map"
-        style.draw(o.out, local, slp, thick, rate, g["snow"], np.maximum(g["sleet"], g["ice"]), g["rain"], 90, 0, .25, "NOAA GFS model", stamp(cyc), bool(FIX))
-    return run
+
+def tv_page(o, d):
+    """Base map and precipitation for a TV-style map on date d, at the 12Z time of NOAA's fronts."""
+    import tv
+    t = datetime(d.year, d.month, d.day, 12, tzinfo=timezone.utc); cyc, grids_ = gfs_precip(t); hour = f"{t.astimezone(CT):%-I %p} CT"
+    m = Map("National Forecast", f"{d:%A, %B %-d, %Y}  ·  {hour}", o.region, bool(FIX)); tv.precip(m, *grids_); tv.legend(m, hour, FRONT_KEY)
+    o.title = f"{d:%A, %B %-d}: TV-style forecast"
+    return m, cyc
+
+
+def tv_save(m, o, cyc):
+    m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center (fronts); NOAA GFS model (precipitation)", stamp(cyc))
 
 
 def amount(o, title, sub, lon, lat, v, levels, colors, unit, source, updated, city=None):
@@ -1113,7 +1119,7 @@ def chart_px_to_map(x, y):
     return T.transform(lon, lat)
 
 
-def chart_ext(n):
+def chart_ext(n, raised=False):
     """Days 4-7: WPC's forecast fronts over the NWS chance of precipitation."""
     def run(o):
         from scipy.ndimage import binary_closing, gaussian_filter
@@ -1127,35 +1133,47 @@ def chart_ext(n):
                 break
         if d != want:
             raise NoData(f"National forecast: no WPC chart for {want:%A, %B %-d} yet")
-        gs = []
-        for part in ("VP.001-003/", "VP.004-007/"):
-            ll, out = read_grib(get(NDFD.replace("VP.001-003/", part) + "ds.pop12.bin", part[3:10] + "_pop12.bin")); gs += out
-        if datetime.now(timezone.utc) - max(x[0] for x in gs) > timedelta(hours=18):
-            raise NoData("Chance of precipitation: forecast is too old")
-        gs = [x for x in gs if (x[1] - timedelta(hours=6)).astimezone(CT).date() == d]      # 12-hour periods centered on this day
-        full = any((x[1] - timedelta(hours=6)).astimezone(CT).hour >= 9 for x in gs)         # includes the daytime half
-        m = Map("National Forecast", f"{d:%A, %B %-d, %Y}", o.region, bool(FIX)); cols = ["#d9efd5", "#a6d8a4", "#5fb276", "#2b8459"]
-        if full:
-            pop = np.nanmax(np.stack([x[2] for x in gs]), axis=0)
-            m.contour(*ll, np.where(np.isfinite(pop), np.clip(pop, 0, 100), 0), [30, 50, 70, 90, 101], cols)
+        if raised:
+            m, cyc = tv_page(o, d)
+        else:
+            gs = []
+            for part in ("VP.001-003/", "VP.004-007/"):
+                ll, out = read_grib(get(NDFD.replace("VP.001-003/", part) + "ds.pop12.bin", part[3:10] + "_pop12.bin")); gs += out
+            if datetime.now(timezone.utc) - max(x[0] for x in gs) > timedelta(hours=18):
+                raise NoData("Chance of precipitation: forecast is too old")
+            gs = [x for x in gs if (x[1] - timedelta(hours=6)).astimezone(CT).date() == d]      # 12-hour periods centered on this day
+            full = any((x[1] - timedelta(hours=6)).astimezone(CT).hour >= 9 for x in gs)         # includes the daytime half
+            m = Map("National Forecast", f"{d:%A, %B %-d, %Y}", o.region, bool(FIX)); cols = ["#d9efd5", "#a6d8a4", "#5fb276", "#2b8459"]
+            if full:
+                pop = np.nanmax(np.stack([x[2] for x in gs]), axis=0)
+                m.contour(*ll, np.where(np.isfinite(pop), np.clip(pop, 0, 100), 0), [30, 50, 70, 90, 101], cols)
         X, Y = chart_px_to_map(*np.meshgrid((np.arange(848 * 3) + .5) / 3 - .5, (np.arange(638 * 3) + .5) / 3 - .5))
         for i, (c, k) in enumerate(mask.items()):
             if k.any():
                 k = k if i == 0 else k | binary_closing(k, np.ones((5, 5)))      # bridge 1-2 pixel gaps where other lines cross
                 z = gaussian_filter(np.kron(k.astype(float), np.ones((3, 3))), 2.1)
-                m.ax.contourf(X, Y, z, levels=[.27, 2], colors=[c], zorder=10 + i * .1)
+                if raised:
+                    import tv
+                    for dx, dy, part in tv.layers(m):
+                        m.ax.contourf(X + dx, Y - dy, z, levels=[.2, 2], colors=["#000000" if part == "shadow" else tv.dark(c) if part == "side" else c], alpha=.16 if part == "shadow" else 1, zorder={"shadow": 9, "side": 10, "face": 11}[part] + i * .1)
+                else:
+                    m.ax.contourf(X, Y, z, levels=[.27, 2], colors=[c], zorder=10 + i * .1)
         for ch, x, y in marks:
             mx, my = chart_px_to_map(x, y)
             if m.ext[0] < mx < m.ext[2] and m.ext[1] < my < m.ext[3]:
+                if raised:
+                    tv.letter(m, ch, mx, my); continue
                 m.ax.text(mx, my, ch, fontsize=30, weight="bold", ha="center", va="center", color="#1d4ed8" if ch == "H" else "#d11f1f", path_effects=m._halo(3.5), zorder=14)
         m.ax.set_xlim(m.ext[0], m.ext[2]); m.ax.set_ylim(m.ext[1], m.ext[3])
+        if raised:
+            return tv_save(m, o, cyc)
         rain = [("90% or more", cols[3]), ("70–90%", cols[2]), ("50–70%", cols[1]), ("30–50%", cols[0])] if full else [("Not yet available", "#f1f4f7")]
         m.legend("Chance of precipitation", rain + [("Morning fronts", None, "group")] + FRONT_KEY, o.note)
         m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center (fronts); National Weather Service (precipitation)", stamp(max(x[0] for x in gs)) if gs else None)
     return run
 
 
-def chart(n):
+def chart(n, raised=False):
     def run(o):
         svc = f"{V}/outlooks/natl_fcst_wx_chart/MapServer"
         for wait in (0, 20, 40):       # NOAA briefly lists no layers while it reloads this service
@@ -1195,7 +1213,12 @@ def chart(n):
         d = datetime.strptime(ds[0], "%b %d %Y")
         if d.date() < datetime.now(CT).date():
             raise NoData(f"Forecast chart: day {n} is for {d:%B %-d}, which has passed")
-        m = Map("National Forecast", d.strftime("%A, %B %-d, %Y"), o.region, bool(FIX))
+        if raised:
+            import tv
+            m, cyc = tv_page(o, d)
+            got.update({nm: [] for nm in names[2:]})           # the model precipitation replaces NOAA's outlined areas
+        else:
+            m = Map("National Forecast", d.strftime("%A, %B %-d, %Y"), o.region, bool(FIX))
         fills = [("Snow", "Snow", "#a9cdf0"), ("Mixed Precipitation", "Wintry mix", "#c3b1e1"), ("Rain", "Rain", "#bfe3bb"), ("Rain/Thunderstorms", "Rain and thunderstorms", "#57ab69")]   # later ones on top, as NOAA draws them
         hatch = [("Severe Thunderstorms Possible", "Severe storms possible", "#c77700"), ("Heavy Rain/Flash Flooding Possible", "Flash flooding possible", "#c01f1f"), ("Freezing Rain Possible", "Freezing rain possible", "#8e24aa"), ("Heavy Snow Possible", "Heavy snow possible", "#1d4ed8"), ("Critical Fire Weather Possible", "Critical fire weather possible", "#7a4b2a")]
         for k, _, c in fills:
@@ -1205,10 +1228,17 @@ def chart(n):
         for f in got["Fronts"]:
             kind = str(f["properties"].get("feat", "")).lower().split()[0]; g = f["geometry"]
             for line in [g["coordinates"]] if g["type"] == "LineString" else g["coordinates"]:
-                m.front(line, kind)
+                m.front(line, kind, raised)
         for f in got["Highs and Lows"]:
             h = str(f["properties"].get("feat", "")).lower().startswith("high")
+            if raised:
+                from basemap import T
+                x, y = T.transform(*f["geometry"]["coordinates"][:2])
+                if m.ext[0] < x < m.ext[2] and m.ext[1] < y < m.ext[3]: tv.letter(m, "H" if h else "L", x, y)
+                continue
             m.text(*f["geometry"]["coordinates"][:2], "H" if h else "L", fontsize=30, color="#1d4ed8" if h else "#d11f1f", weight="bold", zorder=14)
+        if raised:
+            return tv_save(m, o, cyc)
         items = [(l, c) for k, l, c in fills if got[k]] + [(l, c, "hatch") for k, l, c in hatch if got[k]]
         items += FRONT_KEY
         m.legend("Forecast", items, o.note); m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center", stamp(t))
@@ -1269,7 +1299,7 @@ MAPS = {  # key: (section, title, function)
  "drought": ("Drought", "U.S. Drought Monitor", drought), "drought_month": ("Drought", "Monthly drought outlook", drought_outlook(1, "Monthly Drought Outlook", 35, "dom")),
  "drought_season": ("Drought", "Seasonal drought outlook", drought_outlook(4, "Seasonal Drought Outlook", 35, "dos")),
  **{f"chart{n}": ("Forecast", f"National forecast, day {n}", chart_ext(n)) for n in (4, 5, 6, 7)},
- **{f"tv{n}": ("TV Forecast", f"TV forecast map, day {n}", tv(n)) for n in range(1, 8)},
+ **{f"tv{n}": ("TV Forecast", f"TV-style forecast, day {n}", chart(n, True) if n < 4 else chart_ext(n, True)) for n in range(1, 8)},
  "now_slp": ("Now", "Current sea-level pressure", now_map("slp")), "now_dew": ("Now", "Current dew point", now_map("dew")),
  "now_temp": ("Temperature", "Current temperature", now_map("temp")), "now_feels": ("Winter", "Current feels-like temperature", now_map("feels")),
  **{f"{k}{n}": ("Temperature", f"{t}, day {n}", temps(k, n)) for k, t in (("high", "High temperature"), ("low", "Low temperature"), ("dep", "Temperature departure")) for n in range(1, 8)},
@@ -1302,7 +1332,9 @@ def source_name(k):
         return "NOAA National Blend of Models"
     if k.startswith("qpf"):
         return "NOAA Weather Prediction Center"
-    if k.startswith(("jet", "tv")):
+    if k.startswith("tv"):
+        return "NOAA Weather Prediction Center, NOAA Global Forecast System"
+    if k.startswith("jet"):
         return "NOAA Global Forecast System"
     if re.match(r"(high|low|dep)\d", k):
         return "National Weather Service" + (", NOAA normals" if k[0] == "d" else "")

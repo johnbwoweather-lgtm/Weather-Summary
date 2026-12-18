@@ -218,9 +218,17 @@ class Map:
             self.ax.plot(x, y, "D", ms=9, color=TEAL, mec="white", mew=1.5, zorder=13)
             self.ax.annotate(name, (x, y), xytext=(9, 0), textcoords="offset points", va="center", fontsize=12.5, weight="bold", color=NAVY, path_effects=self._halo(3.5), zorder=13)
 
-    def front(self, coords, kind):
+    def front(self, coords, kind, raised=False):
         """Weather front with pips on the left of the drawing direction, which is how NOAA digitizes them."""
-        c = np.array([T.transform(x, y) for x, y, *_ in coords])
+        if raised:                                            # 3-D look: shadow, side, then face
+            from tv import dark, layers
+            for dx, dy, part in layers(self):
+                self._front(coords, kind, dx, -dy, {"shadow": lambda c: (0, 0, 0, .16), "side": dark, "face": lambda c: c}[part], {"shadow": 9, "side": 10, "face": 11}[part], 4.4)
+        else:
+            self._front(coords, kind)
+
+    def _front(self, coords, kind, dx=0, dy=0, tint=lambda c: c, z=10, lw=2.8):
+        c = np.array([T.transform(x, y) for x, y, *_ in coords]) + (dx, dy)
         if len(c) < 2:
             return
         seg = np.hypot(*np.diff(c, axis=0).T); d = np.r_[0, np.cumsum(seg)]
@@ -233,15 +241,15 @@ class Map:
             x[2:-2], y[2:-2] = np.convolve(x, k, "valid"), np.convolve(y, k, "valid")
         blue, red, purple = "#1d4ed8", "#d11f1f", "#7c3aed"
         col = {"cold": blue, "warm": red, "occluded": purple, "trough": "#9a5b13"}.get(kind)
-        step = max(int(round(95000 / (d[-1] / n))), 4)
+        step = max(int(round((95000 if lw < 3 else 150000) / (d[-1] / n))), 4)
         if kind == "stationary":
             for j, i in enumerate(range(0, n - 1, step)):
-                self.ax.plot(x[i:i + step + 1], y[i:i + step + 1], color=(blue, red)[j % 2], lw=2.8, zorder=10, solid_capstyle="butt")
+                self.ax.plot(x[i:i + step + 1], y[i:i + step + 1], color=tint((blue, red)[j % 2]), lw=lw, zorder=z, solid_capstyle="butt")
         else:
-            self.ax.plot(x, y, color=col, lw=2.8, ls=(0, (4, 2.5)) if kind == "trough" else "-", zorder=10)
+            self.ax.plot(x, y, color=tint(col), lw=lw, ls=(0, (4, 2.5)) if kind == "trough" else "-", zorder=z)
         if kind == "trough":
             return
-        size = (self.ext[2] - self.ext[0]) * .0075
+        size = (self.ext[2] - self.ext[0]) * (.0075 if lw < 3 else .0095)
         for j, i in enumerate(range(step // 2, n - 1, step)):
             t = np.array([x[min(i + 1, n - 1)] - x[i - 1], y[min(i + 1, n - 1)] - y[i - 1]]); t /= np.hypot(*t) or 1
             nrm = np.array([-t[1], t[0]]); o = np.array([x[i], y[i]])
@@ -252,7 +260,7 @@ class Map:
                 pts = [o - t * size, o + t * size, o + nrm * size * 1.6]
             else:
                 a = np.linspace(0, np.pi, 16); pts = [o + t * size * np.cos(v) + nrm * size * np.sin(v) for v in a]
-            self.ax.add_patch(plt.Polygon(pts, facecolor=colr, edgecolor=colr, zorder=11))
+            self.ax.add_patch(plt.Polygon(pts, facecolor=tint(colr), edgecolor="none" if z == 9 else tint(colr), zorder=z + 1 if lw < 3 else z))
 
     def legend(self, heading, items, notes=(), columns=1):
         """items: (label, color[, style]); style 'hatch', 'line', 'dot', or 'swatch'. notes: up to 4 short bullets."""
