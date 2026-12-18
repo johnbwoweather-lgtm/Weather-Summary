@@ -51,6 +51,9 @@ jobs:
         with: {python-version: "3.12"}
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-inter tesseract-ocr && pip install -q matplotlib numpy pyproj shapely eccodes netCDF4 scipy pyshp
       - run: git clone -q --depth 1 -b sandbox-maps "https://github.com/$GITHUB_REPOSITORY" old || mkdir -p old
+      - name: Source check only
+        if: hashFiles('sandbox/diag_only') != ''
+        run: python sandbox/diag.py; exit 1
       - id: draw
         name: Draw the maps
         continue-on-error: true
