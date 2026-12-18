@@ -630,7 +630,7 @@ def tv_page(o, d, lines=False):
     """Base map and precipitation for a TV-style map on date d, at the 12Z time of NOAA's fronts."""
     import tv
     t = datetime(d.year, d.month, d.day, 12, tzinfo=timezone.utc); cyc, grids_, slp = gfs_precip(t); hour = f"{t.astimezone(CT):%-I %p} CT"
-    m = Map("National Forecast", f"{d:%A, %B %-d, %Y}  ·  {hour}", o.region, bool(FIX)); tv.precip(m, *grids_); tv.legend(m, hour, FRONT_KEY, lines)
+    m = Map("National Forecast", f"{d:%A, %B %-d, %Y}  ·  {hour}", o.region, bool(FIX)); tv.precip(m, *grids_); tv.legend(m, hour, lines)
     if lines:
         tv.wind_lines(m, slp)
     o.title = f"{d:%A, %B %-d}: TV style" + (" with pressure arrows" if lines else "")
@@ -1054,7 +1054,6 @@ def winter(lid, title, key):
 
 
 CODED = "https://www.wpc.ncep.noaa.gov/basicwx/coded_srp.txt"
-FRONT_KEY = [("Cold front", "#1d4ed8", "line"), ("Warm front", "#d11f1f", "line"), ("Occluded front", "#7c3aed", "line"), ("Trough", "#9a5b13", "dash")]
 
 
 def coded_fronts(d):
@@ -1171,7 +1170,7 @@ def chart_ext(n, raised=False, lines=False):
         if raised:
             return tv_save(m, o, cyc, lines)
         rain = [("90% or more", cols[3]), ("70–90%", cols[2]), ("50–70%", cols[1]), ("30–50%", cols[0])] if full else [("Not yet available", "#f1f4f7")]
-        m.legend("Chance of precipitation", rain + [("Morning fronts", None, "group")] + FRONT_KEY, o.note)
+        m.legend("Chance of precipitation", rain, o.note)
         m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center (fronts); National Weather Service (precipitation)", stamp(max(x[0] for x in gs)) if gs else None)
     return run
 
@@ -1218,7 +1217,7 @@ def chart(n, raised=False, lines=False):
             raise NoData(f"Forecast chart: day {n} is for {d:%B %-d}, which has passed")
         if raised:
             import tv
-            m, cyc = tv_page(o, d)
+            m, cyc = tv_page(o, d, lines)
             got.update({nm: [] for nm in names[2:]})           # the model precipitation replaces NOAA's outlined areas
         else:
             m = Map("National Forecast", d.strftime("%A, %B %-d, %Y"), o.region, bool(FIX))
@@ -1243,8 +1242,9 @@ def chart(n, raised=False, lines=False):
         if raised:
             return tv_save(m, o, cyc, lines)
         items = [(l, c) for k, l, c in fills if got[k]] + [(l, c, "hatch") for k, l, c in hatch if got[k]]
-        items += FRONT_KEY
-        m.legend("Forecast", items, o.note); m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center", stamp(t))
+        if items or o.note:
+            m.legend("Forecast", items, o.note)
+        m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center", stamp(t))
     return run
 
 
