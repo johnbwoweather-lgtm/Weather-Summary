@@ -621,6 +621,79 @@ def total(name, what, levels, colors, scale, unit, how, city=None):
     return run
 
 
+# ------------------------------------------------------------------ 12-day upper-air pattern (GEFS ensemble average)
+GEFS = "https://noaa-gefs-pds.s3.amazonaws.com/gefs.{0:%Y%m%d}/{0:%H}/atmos/pgrb2ap5/geavg.t{0:%H}z.pgrb2a.0p50.f{1:03d}"
+ANOM_L = [-600, -360, -300, -240, -180, -120, -60, 60, 120, 180, 240, 300, 360, 600]
+ANOM_C = ["#12305f", "#1f4e8c", "#3a73b3", "#6a9ccb", "#9fc3e0", "#d0e2f0", "#f7f7f5", "#fbe0cc", "#f5bd9a", "#ea9268", "#d9663f", "#b93d24", "#8a1d14"]
+_ens = {}
+
+
+def ens_start():
+    """Newest GEFS cycle that is complete through the last frame, and the first 18Z frame."""
+    if not _ens:
+        now = datetime.now(timezone.utc); t = now.replace(hour=18, minute=0, second=0, microsecond=0)
+        if now - t > timedelta(hours=2):
+            t += timedelta(days=1)
+        c0 = (now - timedelta(hours=4)).replace(minute=0, second=0, microsecond=0); c0 -= timedelta(hours=c0.hour % 6); err = None
+        for back in range(0, 31, 6):
+            c = c0 - timedelta(hours=back)
+            try:
+                get(GEFS.format(c, int((t + timedelta(days=11) - c).total_seconds() // 3600)) + ".idx", tries=1); _ens.update(cyc=c, t=t); break
+            except NoData as e:
+                err = e
+        else:
+            raise NoData(f"GEFS: no complete run found ({err})")
+    return _ens["cyc"], _ens["t"]
+
+
+def pattern(n):
+    """500 mb heights and their departure from the 1991-2020 average, with the 250 mb jet stream on top."""
+    def run(o):
+        from scipy.ndimage import gaussian_filter, map_coordinates
+        from pyproj import Transformer
+        from basemap import HERE, NA_CRS, T_NA
+        cyc, t0 = ens_start(); t = t0 + timedelta(days=n - 1); url = GEFS.format(cyc, int((t - cyc).total_seconds() // 3600))
+        idx = [x.split(":") for x in get(url + ".idx").decode().splitlines()]; f = []
+        for var, lev in (("HGT", "500 mb"), ("UGRD", "250 mb"), ("VGRD", "250 mb")):
+            i = next((i for i, x in enumerate(idx) if x[3] == var and x[4] == lev), None)
+            if i is None:
+                raise NoData(f"GEFS: {var} at {lev} is missing")
+            end = int(idx[i + 1][1]) - 1 if i + 1 < len(idx) else ""
+            x = read_grib(get(url, span=f"{idx[i][1]}-{end}"))[1][0]
+            if x[1] != t:
+                raise NoData(f"GEFS: file is for {stamp(x[1])}, not {stamp(t)}")
+            f.append(x[2])
+        z, u, v = f[0], f[1] * 2.23694, f[2] * 2.23694
+        if not 4400 < np.nanmin(z) < np.nanmax(z) < 6200:
+            raise NoData("GEFS: 500 mb heights out of range")
+        local = t.astimezone(CT); o.title = f"{local:%A, %B %-d}: Upper-air pattern"
+        m = Map(f"{local:%A, %B %-d}: Jet Stream and Upper-Air Pattern", f"Ensemble average, {local:%-I %p} CT  ·  500 mb heights compared with normal, with the jet stream highlighted", None, False, True)
+        x0, y0, x1, y1 = m.ext; X, Y = np.meshgrid(np.linspace(x0, x1, 320), np.linspace(y0, y1, 185)); lon, lat = Transformer.from_crs(NA_CRS, "EPSG:4326", always_xy=True).transform(X, Y)
+        at = lambda g, k: map_coordinates(np.hstack([g, g[:, :1]]), [(90 - lat) * k, (lon % 360) * k], order=1, mode="nearest")
+        c = np.load(os.path.join(HERE, "data", "z500_normal.npz"))["z"].astype(float)          # every 5 days, 2.5 degree grid
+        q = (t.timetuple().tm_yday - 1) / 5; a = int(q) % 73; w = q - int(q); normal = at((1 - w) * c[a] + w * c[(a + 1) % 73], .4)
+        Z = gaussian_filter(at(z, 2), 1.2); dep = Z - normal; U, V = at(u, 2), at(v, 2); sp = gaussian_filter(np.hypot(U, V), 1.5)
+        if abs(dep.mean()) > 200:
+            raise NoData(f"GEFS: height departures look wrong (average {dep.mean():.0f} m)")
+        m.ax.contourf(X, Y, np.clip(dep, -599, 599), levels=ANOM_L, colors=ANOM_C, zorder=3)
+        cl = m.ax.contour(X, Y, Z / 10, levels=range(480, 601, 6), colors="#5b6776", linewidths=1, zorder=7)
+        for tx in m.ax.clabel(cl, fmt="%d", fontsize=10, inline=True):
+            tx.set_path_effects(m._halo(2.5))
+        from basemap import pe
+        m.ax.contourf(X, Y, sp, levels=[75, 100, 400], colors=["#7c3aed", "#5b21b6"], alpha=.42, zorder=8)
+        m.ax.contour(X, Y, sp, levels=[75], colors="#4c1d95", linewidths=1.6, zorder=9)
+        e = .05; ex, ey = T_NA.transform(lon + e / np.cos(np.radians(lat)), lat); nx, ny = T_NA.transform(lon, lat + e)
+        ux, uy, vx, vy = ex - X, ey - Y, nx - X, ny - Y; su, sv = np.hypot(ux, uy), np.hypot(vx, vy); weak = sp < 78
+        if (~weak).sum() > 60:
+            st = m.ax.streamplot(X, Y, np.ma.array(U * ux / su + V * vx / sv, mask=weak), np.ma.array(U * uy / su + V * vy / sv, mask=weak), color="#2e1065", linewidth=3, density=(.55, .4), minlength=.12, arrowsize=2.4, arrowstyle="-|>", zorder=10)
+            st.lines.set_path_effects([pe.withStroke(linewidth=5.5, foreground="white"), pe.Normal()])
+        m.ax.set_xlim(x0, x1); m.ax.set_ylim(y0, y1)
+        items = [("Jet stream, 75+ mph", "#b79be8"), ("Jet stream, 100+ mph", "#8f6fd0"), ("500 mb height (dam)", "#5b6776", "line"), ("Height vs. normal (meters)", None, "group")]
+        items += [("Near normal" if a == -60 else f"{a} – {b} above" if a > 0 and b < 600 else f"{a}+ above" if a > 0 else f"{-b} – {-a} below" if a > -600 else f"{-b}+ below", k) for a, b, k in zip(ANOM_L, ANOM_L[1:], ANOM_C)][::-1]
+        m.legend("Upper-air pattern", items, o.note); m.save(o.out, "NOAA Global Ensemble Forecast System (GEFS); normals from NCEP/NCAR Reanalysis, 1991–2020", stamp(cyc))
+    return run
+
+
 # ------------------------------------------------------------------ running totals, days 1 to 7
 WPC5 = "https://ftp-wpc.ncep.noaa.gov/5km_qpf/p24m_{0:%Y%m%d%H}f{1:03d}.grb"
 NBM = "https://noaa-nbm-grib2-pds.s3.amazonaws.com/blend.{0:%Y%m%d}/{0:%H}/core/blend.t{0:%H}z.core.f{1:03d}.co.grib2"
@@ -1152,6 +1225,7 @@ MAPS = {  # key: (section, title, function)
  **{f"{k}{n}": ("Temperature", f"{t}, day {n}", temps(k, n)) for k, t in (("high", "High temperature"), ("low", "Low temperature"), ("dep", "Temperature departure")) for n in range(1, 8)},
  "past7_dep": ("Temperature", "Temperature departure, past 7 days", past7("dep")), "past7_min": ("Temperature", "Lowest temperature, past 7 days", past7("min")),
  **{f"jet{w}{n}": ("Jet Stream", f"Jet stream, day {n}", jet(n, w == "na")) for n in range(1, 8) for w in ("", "na")},
+ **{f"pattern{n}": ("Jet Stream", f"Upper-air pattern, day {n}", pattern(n)) for n in range(1, 13)},
  "rivers": ("Water", "River conditions now", rivers), "rivers_fcst": ("Water", "Highest river level forecast", lambda o: rivers(o, 15, "Highest River Level Forecast", "Peak category in the current National Weather Service river forecasts")),
  "t610": ("Extended", "6–10 day temperature", cpc("cpc_6_10_day_outlk", 0, 1, "6–10 Day Temperature Outlook", 48, "t610")), "p610": ("Extended", "6–10 day precipitation", cpc("cpc_6_10_day_outlk", 1, 0, "6–10 Day Precipitation Outlook", 48, "p610")),
  "t814": ("Extended", "8–14 day temperature", cpc("cpc_8_14_day_outlk", 0, 1, "8–14 Day Temperature Outlook", 48, "t814")), "p814": ("Extended", "8–14 day precipitation", cpc("cpc_8_14_day_outlk", 1, 0, "8–14 Day Precipitation Outlook", 48, "p814")),
@@ -1172,6 +1246,8 @@ def source_name(k):
         return "National Weather Service"
     if k.startswith("past7"):
         return "NOAA Regional Climate Centers"
+    if k.startswith("pattern"):
+        return "NOAA Global Ensemble Forecast System"
     if k.startswith("snowsum"):
         return "NOAA National Blend of Models"
     if k.startswith("qpf"):
@@ -1236,7 +1312,7 @@ def main():
         print("saved", o.out); return 0
     os.makedirs(o.out, exist_ok=True); folder = o.out; st = {"built": datetime.now(timezone.utc).isoformat(), "maps": {}}
     # draw several at once; maps that share large downloads stay together
-    groups = [[f"qpf{n}" for n in range(1, 8)], [f"snowsum{n}" for n in range(1, 8)], ["depth", "swe", "melt"], [k for k in MAPS if k.startswith(("alert", "winter_alerts"))]] + [[f"jet{n}", f"jetna{n}"] for n in range(1, 8)] + [[f"{k}{n}" for n in range(1, 8)] for k in ("high", "low", "dep")]
+    groups = [[f"pattern{n}" for n in range(1, 13)], [f"qpf{n}" for n in range(1, 8)], [f"snowsum{n}" for n in range(1, 8)], ["depth", "swe", "melt"], [k for k in MAPS if k.startswith(("alert", "winter_alerts"))]] + [[f"jet{n}", f"jetna{n}"] for n in range(1, 8)] + [[f"{k}{n}" for n in range(1, 8)] for k in ("high", "low", "dep")]
     jobs = groups + [[k] for k in MAPS if not any(k in g for g in groups)]
     if o.only:
         jobs = [[k] for k in MAPS if k.startswith(o.only)]; st["only"] = o.only
