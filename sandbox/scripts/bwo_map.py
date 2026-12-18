@@ -338,7 +338,7 @@ def city_values(m, lon, lat, v, fmt="{:.0f}", least=None, names=False):
             if names and not m.region:
                 m.point(lo, la, INK, 4, z=12); m.text(lo, la, f"{c} {fmt.format(v[i])}", fontsize=11, va="bottom")
                 continue
-            m.text(lo, la, "0" if fmt == "{:+.0f}" and abs(v[i]) < .5 else fmt.format(v[i]), fontsize=13, va="top" if m.region else "center")
+            m.text(lo, la, "0" if (fmt == "{:+.0f}" and abs(v[i]) < .5) or (fmt == "{:+.1f}" and abs(v[i]) < .05) else fmt.format(v[i]), fontsize=13, va="top" if m.region else "center")
 
 
 TEMP_C = ["#3b1a6e", "#5a3a9c", "#6f6bc4", "#4c7fc9", "#5aa3dc", "#8cc7ea", "#bfe2f3", "#d6ecd9", "#b5dba0", "#f7ea9c", "#f9cf6b", "#f3a64a", "#e57436", "#cc4427", "#9c1f1c", "#66101a"]
@@ -928,16 +928,17 @@ def rain_past(key, dep):
             raise NoData(f"Precipitation {name}: values look wrong")
         if not dep:
             return amount(o, f"Precipitation, {label}", sub, lon, lat, np.minimum(obs, WET_L[size][-1]), WET_L[size], WET_C, "rain and melted snow\n(inches)", src, upd, ("{:.1f}", .1))
-        if "normal" in g:
+        has = lambda k: k in g and np.isfinite(g[k]).sum() > 100000
+        if has("normal"):
             norm = g["normal"]
-        elif days in (3, 5):                               # these files hold no normals: add up the daily ones
+        elif days in (3, 5):                               # the normals in these files are empty: add up the daily ones
             norm = sum(stage4("1day", d - timedelta(days=i))[2].get("normal", np.nan) for i in range(days))
         else:
             norm = np.full_like(obs, np.nan)
         norm = np.where(norm < 0, np.nan, norm); v = obs - norm
         if np.isfinite(v).sum() < 100000:
             raise NoData(f"Precipitation {name}: no normals in the file ({', '.join(g)})")
-        if "departure_from_normal" in g and np.nanpercentile(abs(v - g["departure_from_normal"]), 95) > .1:
+        if has("normal") and has("departure_from_normal") and np.nanpercentile(abs(v - g["departure_from_normal"]), 95) > .1:
             raise NoData(f"Precipitation {name}: the departures don't match NOAA's own")
         L = DEPP_L[size]; lv = [-999, *[-x for x in L[::-1]], *L, 999]; m = Map(f"Precipitation Departure, {label}", sub, o.region, bool(FIX))
         m.contour(lon, lat, np.ma.masked_invalid(np.clip(v, -998, 998)), lv, DRYWET); city_values(m, lon, lat, v, "{:+.1f}")
