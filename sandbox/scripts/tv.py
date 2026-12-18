@@ -40,6 +40,33 @@ def precip(m, rate, rain, snow, mix):
     m.ax.set_xlim(x0, x1); m.ax.set_ylim(y0, y1)
 
 
+def wind_lines(m, slp):
+    """Pressure lines every 4 mb with arrowheads pointing the way the wind blows along them: low pressure on the left."""
+    x0, y0, x1, y1 = m.ext; nx, ny = 520, int(520 * (y1 - y0) / (x1 - x0)); u = (x1 - x0) / 5.95e6; d = (x1 - x0) / nx
+    X, Y = np.meshgrid(np.linspace(x0, x1, nx), np.linspace(y0, y1, ny)); lon, lat = Transformer.from_crs("EPSG:5070", "EPSG:4326", always_xy=True).transform(X, Y)
+    P = gaussian_filter(map_coordinates(slp, [(90 - lat) * 4, (lon % 360) * 4], order=1, mode="nearest"), 1.1e5 / d); gy, gx = np.gradient(P)
+    cs = m.ax.contour(X, Y, P, levels=np.arange(920, 1084, 4), colors="none"); ink = "#15181c"; taken = []
+    halo = [pe.withStroke(linewidth=3.4, foreground="white", alpha=.75)]
+    for lev, path in zip(cs.levels, cs.get_paths()):
+        for p in path.to_polygons(closed_only=False):
+            p = np.asarray(p); s = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+            if s[-1] < 5e5 * u:                                # skip tiny rings over the mountains
+                continue
+            i = len(p) // 2; t = p[min(i + 2, len(p) - 1)] - p[i - 2]; j, k = int((p[i, 1] - y0) / (y1 - y0) * (ny - 1)), int((p[i, 0] - x0) / (x1 - x0) * (nx - 1))
+            if -t[1] * gx[j, k] + t[0] * gy[j, k] > 0:         # pressure rises to the left: turn the line around
+                p = p[::-1]; s = s[-1] - s[::-1]
+            m.ax.plot(*p.T, color=ink, lw=1.5, zorder=7, path_effects=halo, solid_capstyle="round")
+            at = lambda q: np.array([np.interp(q, s, p[:, 0]), np.interp(q, s, p[:, 1])]); n = max(int(s[-1] // (7.5e5 * u)), 1); h = 5.6e4 * u
+            for q in (np.arange(n) + .5) * s[-1] / n:
+                a, b = at(max(q - h, 0)), at(min(q + h * .4, s[-1])); v = (b - a) / (np.hypot(*(b - a)) or 1); w = np.array([-v[1], v[0]])
+                m.ax.add_patch(plt.Polygon([b + v * h * .5, b - v * h * .75 + w * h * .52, b - v * h * .4, b - v * h * .75 - w * h * .52], facecolor=ink, edgecolor="white", lw=.7, zorder=8))
+            for q in (np.arange(max(int(s[-1] // (2.6e6 * u)), 1)) + .5) * 2.6e6 * u if s[-1] > 1.3e6 * u else []:
+                q = min(q + (s[-1] / n) / 2 if n % 2 else q, s[-1] * .97); c = at(q)
+                if x0 + 1.2e5 * u < c[0] < x1 - 1.2e5 * u and y0 + 8e4 * u < c[1] < y1 - 8e4 * u and all(np.hypot(*(c - e)) > 3e5 * u for e in taken):
+                    taken.append(c); m.ax.text(*c, f"{lev:.0f}", fontsize=10, weight="bold", color=ink, ha="center", va="center", path_effects=[pe.withStroke(linewidth=4, foreground="white")], zorder=8.5)
+    m.ax.set_xlim(x0, x1); m.ax.set_ylim(y0, y1)
+
+
 def layers(m):
     """Offsets (right, down) that build one raised shape: soft shadow, then the side, then the face."""
     u = (m.ext[2] - m.ext[0]) / 5.95e6
@@ -60,7 +87,7 @@ def letter(m, ch, x, y):
     im.set_clip_path(tp, at(0, 0)); m.ax.set_xlim(m.ext[0], m.ext[2]); m.ax.set_ylim(m.ext[1], m.ext[3])
 
 
-def legend(m, hour, fronts):
+def legend(m, hour, fronts, lines=False):
     f, x, y = m.fig, .785, .79; tf = f.transFigure
     head = lambda s, y: f.text(x, y, s, fontsize=14.5, weight="bold", color=NAVY, va="top")
     head(f"Precipitation at {hour}", y); y -= .062
@@ -75,3 +102,6 @@ def legend(m, hour, fronts):
         ls = "-" if style == "line" else (0, (3, 1.6))
         for dy, col, w in ((-.0035, dark(c), 4), (0, c, 4)): f.add_artist(plt.Line2D([x, x + .024], [y + dy, y + dy], lw=w, ls=ls, color=col, transform=tf))
         f.text(x + .034, y, lab, fontsize=12.5, color=INK, va="center"); y -= .037
+    if lines:
+        f.add_artist(plt.Line2D([x, x + .018], [y, y], lw=1.8, color="#15181c", transform=tf)); f.add_artist(plt.Line2D([x + .02], [y], marker=">", ms=9, color="#15181c", mew=0, transform=tf))
+        f.text(x + .034, y, "Pressure (mb) and flow", fontsize=12.5, color=INK, va="center")

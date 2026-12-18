@@ -595,7 +595,7 @@ def jet(n, na=False):
 
 
 def gfs_precip(t):
-    """Precipitation rate (inches per hour) and rain, snow and ice flags at time t from the newest NOAA GFS run before it."""
+    """Precipitation rate (inches per hour) with rain, snow and ice flags, and pressure (mb), at time t from the newest NOAA GFS run before it."""
     now = datetime.now(timezone.utc); c0 = (now - timedelta(hours=4)).replace(minute=0, second=0, microsecond=0); c0 -= timedelta(hours=c0.hour % 6); err = None
     for back in range(0, 49, 6):
         cyc = c0 - timedelta(hours=back); g = {}
@@ -606,8 +606,8 @@ def gfs_precip(t):
         url = GFS.format(cyc, int((t - cyc).total_seconds() // 3600)).replace("0p50", "0p25")
         try:
             idx = [x.split(":") for x in get(url + ".idx", "gfs_0p25.idx").decode().splitlines()]
-            for key, var in (("rate", "PRATE"), ("snow", "CSNOW"), ("sleet", "CICEP"), ("ice", "CFRZR"), ("rain", "CRAIN")):
-                i = next(i for i, x in enumerate(idx) if x[3] == var and x[4] == "surface" and re.fullmatch(r"\d+ (hour|day) fcst", x[5]))      # the value at that hour, not an average
+            for key, var, lev in (("rate", "PRATE", "surface"), ("snow", "CSNOW", "surface"), ("sleet", "CICEP", "surface"), ("ice", "CFRZR", "surface"), ("rain", "CRAIN", "surface"), ("slp", "PRMSL", "mean sea level")):
+                i = next(i for i, x in enumerate(idx) if x[3] == var and x[4] == lev and re.fullmatch(r"\d+ (hour|day) fcst", x[5]))      # the value at that hour, not an average
                 ll, out = read_grib(get(url, f"gfs_{key}.grb2", f"{idx[i][1]}-{int(idx[i + 1][1]) - 1}"), 1440); g[key] = out[0][2]
                 if out[0][1] != t and not FIX:
                     raise NoData(f"file is for {stamp(out[0][1])}, not {stamp(t)}")
@@ -618,25 +618,27 @@ def gfs_precip(t):
             err = e
     else:
         err = err or "no run"; g = {}
-    if len(g) < 5:
+    if len(g) < 6:
         raise NoData(f"TV forecast: no GFS precipitation for {stamp(t)} ({err})")
     rate = g["rate"] * 141.732                                 # mm per second to inches per hour
-    if not (rate.min() >= -.01 and rate.max() < 20):
+    if not (rate.min() >= -.01 and rate.max() < 20 and 85000 < g["slp"].min() and g["slp"].max() < 110000):
         raise NoData("TV forecast: the model values look wrong")
-    return cyc, (rate, g["rain"], g["snow"], np.maximum(g["sleet"], g["ice"]))
+    return cyc, (rate, g["rain"], g["snow"], np.maximum(g["sleet"], g["ice"])), g["slp"] / 100
 
 
 def tv_page(o, d):
     """Base map and precipitation for a TV-style map on date d, at the 12Z time of NOAA's fronts."""
     import tv
-    t = datetime(d.year, d.month, d.day, 12, tzinfo=timezone.utc); cyc, grids_ = gfs_precip(t); hour = f"{t.astimezone(CT):%-I %p} CT"
-    m = Map("National Forecast", f"{d:%A, %B %-d, %Y}  ·  {hour}", o.region, bool(FIX)); tv.precip(m, *grids_); tv.legend(m, hour, FRONT_KEY)
+    t = datetime(d.year, d.month, d.day, 12, tzinfo=timezone.utc); cyc, grids_, slp = gfs_precip(t); lines = bool(os.environ.get("TV_LINES")); hour = f"{t.astimezone(CT):%-I %p} CT"
+    m = Map("National Forecast", f"{d:%A, %B %-d, %Y}  ·  {hour}", o.region, bool(FIX)); tv.precip(m, *grids_); tv.legend(m, hour, FRONT_KEY, lines)
+    if lines:
+        tv.wind_lines(m, slp)
     o.title = f"{d:%A, %B %-d}: TV-style forecast"
     return m, cyc
 
 
 def tv_save(m, o, cyc):
-    m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center (fronts); NOAA GFS model (precipitation)", stamp(cyc))
+    m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center (fronts); NOAA GFS model (precipitation" + (", pressure)" if os.environ.get("TV_LINES") else ")"), stamp(cyc))
 
 
 def amount(o, title, sub, lon, lat, v, levels, colors, unit, source, updated, city=None):
