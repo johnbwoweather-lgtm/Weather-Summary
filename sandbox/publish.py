@@ -25,7 +25,7 @@ LOOPS = [("loop_jet", "Jet Stream", "U.S. jet stream, 7-day loop", "Build U.S. l
          ("loop_pattern", "Jet Stream", "Jet stream pattern, 12-day loop", "Build 12-day pattern loop", [f"pattern{n}" for n in range(1, 13)]),
          ("loop_rain", "Rain", "Rainfall total, 7-day loop", "Build rainfall loop", [f"qpf{n}" for n in range(1, 8)]),
          ("loop_snow", "Snow", "Snowfall total, 7-day loop", "Build snowfall loop", [f"snowsum{n}" for n in range(1, 8)])]
-st["columns"] = {"Jet Stream": 2}          # U.S. on the left, North America on the right
+st["columns"] = {"Jet Stream": 2, "Rain": 2}          # U.S. on the left, North America on the right; totals left, departures right
 old_loops = {}
 try:
     old_loops = {x["key"]: x for x in json.load(open(f"{old}/status.json")).get("loops", [])}
@@ -58,4 +58,11 @@ for k, f, title in (("week_ahead", "map_forecast.png", "This week's significant 
     except Exception as e:
         print(f"::warning::Couldn't look up when {f} was made: {e}")
     st["maps"][k] = {"section": "Forecast", "title": title, "source": "NWS reports and forecasts, news coverage", "also": [], "ok": True, "updated": when}
+
+# Live pictures from other organizations. The page loads them from their own sites; nothing is copied here.
+MESO = "https://data.mesonet.org/data/public/noaa/metar/maps/realtime/latest."
+for k, title, pic, who, site in (("ext_tair", "Air temperature", MESO + "tair.png", "Oklahoma Mesonet", "https://www.mesonet.org"), ("ext_tdew", "Dew point", MESO + "tdew.png", "Oklahoma Mesonet", "https://www.mesonet.org"),
+                                 ("ext_wind", "Wind speed", MESO + "winds.png", "Oklahoma Mesonet", "https://www.mesonet.org"), ("ext_tapp", "Wind chill / heat index", MESO + "tapp.png", "Oklahoma Mesonet", "https://www.mesonet.org"),
+                                 ("ext_tdept", "Temperature departure, past 7 days", "https://hprcc.unl.edu/products/maps/acis/7dTDeptUS.png", "High Plains Regional Climate Center", "https://hprcc.unl.edu")):
+    st["maps"][k] = {"section": "Now", "group": "Live maps from other sources", "title": title, "source": who, "site": site, "url": pic, "also": [], "ok": True, "updated": None}
 json.dump(st, open(f"{new}/status.json", "w"), indent=1)
