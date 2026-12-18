@@ -12,7 +12,7 @@
   const play = box.querySelector('.sb-play'), dots = box.querySelector('.sb-dots'), toggle = box.querySelector('[data-act=toggle]'), speed = box.querySelector('select');
   let loops = [], reel = null, timer = 0;
   let maps = [], current = '', at = 0, stamp = 0;
-  const url = m => base + m.key + '.png?t=' + stamp;
+  const url = m => (m.url || base + m.key + '.png') + '?t=' + stamp;         // m.url: a live picture on another organization's site
   const open = () => maps.filter(m => !m.missing && (!current ? !m.copy : m.section === current));
 
   function pick(name) {
@@ -49,6 +49,7 @@
     stopLoop();
     at = open().indexOf(m); const im = box.querySelector('img');
     im.src = url(m); im.alt = m.title + ' map'; box.querySelector('strong').textContent = m.title; msg.textContent = '';
+    if (m.url) box.querySelector('[data-act=save]').textContent = 'Open original';
     if (!box.open) box.showModal();
   }
   const step = n => { if (reel) { run(false); frame(reel.i + n); return; } const l = open(); show(l[(at + n + l.length) % l.length]); };
@@ -63,7 +64,8 @@
     } catch (e) { say.textContent = 'That map could not be saved. Enlarge it, then right-click and choose Save image.'; }
   }
   function card(m) {
-    const f = el('figure', 'sb-card'), im = el('img'), th = button('', () => show(m), 'sb-thumb'), row = el('div', 'sb-row'), src = el('p', 'sb-src', 'Source: ' + m.source);
+    const f = el('figure', 'sb-card'), im = el('img'), th = button('', () => show(m), 'sb-thumb'), row = el('div', 'sb-row'), src = el('p', 'sb-src', 'Source: ' + (m.site ? '' : m.source));
+    if (m.site) { const a = el('a', '', m.source); a.href = m.site; a.target = '_blank'; a.rel = 'noopener'; src.append(a, ' \u00b7 Live from their site'); }
     im.loading = 'lazy'; im.alt = m.title + ' map'; th.setAttribute('aria-label', 'Enlarge ' + m.title); th.append(im);
     im.onerror = () => { m.missing = true; f.classList.add('sb-none'); im.alt = 'Map not available right now'; };
     im.onload = () => { m.missing = false; f.classList.remove('sb-none'); };
@@ -72,7 +74,7 @@
       const d = new Date(m.updated), late = Date.now() - d > 20 * 36e5;
       src.append(el('span', late ? 'sb-late' : '', (late ? ' \u00b7 Not updated since ' : ' \u00b7 Built ') + d.toLocaleString('en-US', {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago'}) + ' CT'));
     }
-    row.append(button('Enlarge', () => show(m)), button('Save image', () => save(m, note), 'sb-main'));
+    row.append(button('Enlarge', () => show(m)), m.url ? button('Open original', () => window.open(m.url, '_blank', 'noopener'), 'sb-main') : button('Save image', () => save(m, note), 'sb-main'));
     f.append(el('figcaption', '', m.title), th, row, src); return f;
   }
   async function load() {
@@ -95,7 +97,7 @@
   }
   box.querySelector('[data-act=prev]').onclick = () => step(-1);
   box.querySelector('[data-act=next]').onclick = () => step(1);
-  box.querySelector('[data-act=save]').onclick = () => reel ? save(reel.loop, msg, 'gif') : save(open()[at], msg);
+  box.querySelector('[data-act=save]').onclick = () => reel ? save(reel.loop, msg, 'gif') : open()[at].url ? window.open(open()[at].url, '_blank', 'noopener') : save(open()[at], msg);
   toggle.onclick = () => run(!reel.on);
   speed.onchange = () => { if (reel && reel.on) run(true); };
   box.addEventListener('close', stopLoop);

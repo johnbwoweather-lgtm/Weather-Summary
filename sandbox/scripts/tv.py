@@ -105,7 +105,7 @@ def clear_numbers(m):
             t.set_visible(False)
 
 
-def legend(m, hour, fronts, lines=False):
+def legend(m, hour, lines=False):
     f, x, y = m.fig, .785, .79; tf = f.transFigure
     head = lambda s, y: f.text(x, y, s, fontsize=14.5, weight="bold", color=NAVY, va="top")
     head(f"Precipitation at {hour}", y); y -= .062
@@ -115,11 +115,6 @@ def legend(m, hour, fronts, lines=False):
         for i, c in enumerate(cols): f.patches.append(Rectangle((x + i * .15 / len(cols), y - .0115), .15 / len(cols) + .0003, .023, transform=tf, facecolor=c, lw=0))
         y -= .042
     f.text(x, y + .012, "Light", fontsize=11, color="#5a6b80", va="center"); f.text(x + .15, y + .012, "Heavy", fontsize=11, color="#5a6b80", va="center", ha="right"); y -= .035
-    head(f"Fronts at {hour}", y); y -= .055
-    for lab, c, style in fronts:
-        ls = "-" if style == "line" else (0, (3, 1.6))
-        for dy, col, w in ((-.0035, dark(c), 4), (0, c, 4)): f.add_artist(plt.Line2D([x, x + .024], [y + dy, y + dy], lw=w, ls=ls, color=col, transform=tf))
-        f.text(x + .034, y, lab, fontsize=12.5, color=INK, va="center"); y -= .037
     if lines:
         f.add_artist(plt.Line2D([x, x + .018], [y, y], lw=1.8, color="#15181c", transform=tf)); f.add_artist(plt.Line2D([x + .02], [y], marker=">", ms=9, color="#15181c", mew=0, transform=tf))
         f.text(x + .034, y, "Pressure (mb) and flow", fontsize=12.5, color=INK, va="center")

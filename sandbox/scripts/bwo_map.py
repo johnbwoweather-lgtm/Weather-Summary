@@ -41,7 +41,7 @@ _cache = {}
 
 
 def get(url, key=None, span=None, tries=3, wait=120):
-    keep = url.startswith(NDFD[:60]) or "noaa-gfs" in url or "watch_warn_adv" in url      # shared by several maps
+    keep = url.startswith(NDFD[:60]) or "noaa-gfs" in url or "/precip/stageIV/" in url or "watch_warn_adv" in url      # shared by several maps
     if keep and (url, span) in _cache:
         return _cache[url, span]
     if FIX:
@@ -630,7 +630,7 @@ def tv_page(o, d, lines=False):
     """Base map and precipitation for a TV-style map on date d, at the 12Z time of NOAA's fronts."""
     import tv
     t = datetime(d.year, d.month, d.day, 12, tzinfo=timezone.utc); cyc, grids_, slp = gfs_precip(t); hour = f"{t.astimezone(CT):%-I %p} CT"
-    m = Map("National Forecast", f"{d:%A, %B %-d, %Y}  ·  {hour}", o.region, bool(FIX)); tv.precip(m, *grids_); tv.legend(m, hour, FRONT_KEY, lines)
+    m = Map("National Forecast", f"{d:%A, %B %-d, %Y}  ·  {hour}", o.region, bool(FIX)); tv.precip(m, *grids_); tv.legend(m, hour, lines)
     if lines:
         tv.wind_lines(m, slp)
     o.title = f"{d:%A, %B %-d}: TV style" + (" with pressure arrows" if lines else "")
@@ -874,6 +874,78 @@ def snowfall(kind):
     return run
 
 
+# ------------------------------------------------------------------ observed precipitation and its departure from normal
+PERIODS = {"1": ("1day", 1, "Past 24 Hours"), "3": ("last3days", 3, "Past 3 Days"), "5": ("last5days", 5, "Past 5 Days"), "7": ("last7days", 7, "Past 7 Days"),
+           "30": ("last30days", 30, "Past 30 Days"), "60": ("last60days", 60, "Past 60 Days"), "90": ("last90days", 90, "Past 90 Days"), "ytd": ("ytd", 0, "Year to Date")}
+WET_C = [c for _, c in QPF]
+WET_L = {"short": [.01, .1, .25, .5, .75, 1, 1.5, 2, 3, 4, 5, 7, 10, 15, 60], "long": [.1, .25, .5, 1, 2, 3, 4, 6, 8, 10, 12, 15, 20, 30, 120], "ytd": [.5, 2, 5, 8, 12, 16, 20, 25, 30, 40, 50, 60, 80, 100, 300]}
+DRYWET = ["#543005", "#8c510a", "#bf812d", "#dfc27d", "#f3e4bf", "#f1f3f4", "#cfe9d2", "#93cf9f", "#4fa96b", "#1d7a45", "#00441b"]
+DEPP_L = {"short": [.1, .5, 1, 2, 4], "long": [.5, 1, 2, 4, 8], "ytd": [1, 3, 6, 10, 15]}
+
+
+def stage4(name, d):
+    """One NOAA observed precipitation file ending 12Z on date d: longitude, latitude and its grids in inches."""
+    from netCDF4 import Dataset
+    from pyproj import Proj
+    raw = get(f"https://water.noaa.gov/resources/downloads/precip/stageIV/{d:%Y/%m/%d}/nws_precip_{name}_{d:%Y%m%d}_conus.nc", f"st4_{name}.nc", tries=2)
+    ds = Dataset("p.nc", memory=raw); low = {k.lower(): v for k, v in ds.variables.items()}; x, y = low.get("x"), low.get("y"); out = {}
+    if x is None or y is None:
+        raise NoData(f"Precipitation {name}: no x and y in the file, only {', '.join(low)}")
+    x, y = np.asarray(x[:], float), np.asarray(y[:], float)
+    for k, v in low.items():
+        if v.shape[-2:] == (y.size, x.size):
+            unit = str(getattr(v, "units", "inches")).lower()
+            a = np.ma.filled(np.ma.masked_invalid(v[:].astype(float)), np.nan).reshape(y.size, x.size); a[a <= -999] = np.nan
+            out[k] = a * (.0393701 if unit in ("mm", "millimeters", "millimeter") else 1)
+    if "observation" not in out:
+        raise NoData(f"Precipitation {name}: no observations in the file, only {', '.join(low)}")
+    out["observation"][out["observation"] < 0] = np.nan
+    lon, lat = Proj("+proj=stere +lat_0=90 +lat_ts=60 +lon_0=-105 +R=6371200")(*np.meshgrid(x, y), inverse=True)
+    if not (-140 < lon.min() < -118 and -70 < lon.max() < -50 and 15 < lat.min() < 26 and 48 < lat.max() < 65):
+        raise NoData(f"Precipitation {name}: the grid is in the wrong place")
+    return lon, lat, out
+
+
+def rain_past(key, dep):
+    """Observed precipitation (NOAA Stage IV) over a past period, or its departure from the NOAA file's own normals."""
+    name, days, label = PERIODS[key]; size = "ytd" if key == "ytd" else "short" if days <= 7 else "long"
+
+    def run(o):
+        now = datetime.now(timezone.utc); err = None
+        for back in (0, 1, 2):                             # the new day's files appear in the late morning
+            d = (now - timedelta(days=back)).date()
+            try:
+                lon, lat, g = stage4(name, d); break
+            except NoData as e:
+                err = e
+        else:
+            raise err
+        obs = g["observation"]; end = datetime(d.year, d.month, d.day, 12, tzinfo=timezone.utc)
+        start = datetime(d.year, 1, 1, 12, tzinfo=timezone.utc) if key == "ytd" else end - timedelta(days=days)
+        sub = f"{start.astimezone(CT):%B %-d, %Y} through {end.astimezone(CT):%B %-d, %Y, %-I %p} CT" if days != 1 else f"{stamp(start)} to {stamp(end)}"
+        src, upd = "NOAA National Weather Service observed precipitation (Stage IV)", stamp(end)
+        if np.isfinite(obs).sum() < 100000 or np.nanmax(obs) > 400:
+            raise NoData(f"Precipitation {name}: values look wrong")
+        if not dep:
+            return amount(o, f"Precipitation, {label}", sub, lon, lat, np.minimum(obs, WET_L[size][-1]), WET_L[size], WET_C, "rain and melted snow\n(inches)", src, upd, ("{:.1f}", .1))
+        if "normal" in g:
+            norm = g["normal"]
+        elif days in (3, 5):                               # these files hold no normals: add up the daily ones
+            norm = sum(stage4("1day", d - timedelta(days=i))[2].get("normal", np.nan) for i in range(days))
+        else:
+            norm = np.full_like(obs, np.nan)
+        norm = np.where(norm < 0, np.nan, norm); v = obs - norm
+        if np.isfinite(v).sum() < 100000:
+            raise NoData(f"Precipitation {name}: no normals in the file ({', '.join(g)})")
+        if "departure_from_normal" in g and np.nanpercentile(abs(v - g["departure_from_normal"]), 95) > .1:
+            raise NoData(f"Precipitation {name}: the departures don't match NOAA's own")
+        L = DEPP_L[size]; lv = [-999, *[-x for x in L[::-1]], *L, 999]; m = Map(f"Precipitation Departure, {label}", sub, o.region, bool(FIX))
+        m.contour(lon, lat, np.ma.masked_invalid(np.clip(v, -998, 998)), lv, DRYWET); city_values(m, lon, lat, v, "{:+.1f}")
+        lab = [f"More than {L[-1]:g} below"] + [f"{a:g} to {b:g} below" for a, b in zip(L[-2::-1], L[:0:-1])] + [f"Within {L[0]:g} of normal"] + [f"{a:g} to {b:g} above" for a, b in zip(L, L[1:])] + [f"More than {L[-1]:g} above"]
+        m.legend("Departure from normal\n(inches)", list(zip(lab, DRYWET))[::-1], o.note); m.sites(o.site); m.save(o.out, src + " and its normals", upd)
+    return run
+
+
 _snodas = {}
 
 
@@ -1054,7 +1126,6 @@ def winter(lid, title, key):
 
 
 CODED = "https://www.wpc.ncep.noaa.gov/basicwx/coded_srp.txt"
-FRONT_KEY = [("Cold front", "#1d4ed8", "line"), ("Warm front", "#d11f1f", "line"), ("Occluded front", "#7c3aed", "line"), ("Trough", "#9a5b13", "dash")]
 
 
 def coded_fronts(d):
@@ -1171,7 +1242,7 @@ def chart_ext(n, raised=False, lines=False):
         if raised:
             return tv_save(m, o, cyc, lines)
         rain = [("90% or more", cols[3]), ("70–90%", cols[2]), ("50–70%", cols[1]), ("30–50%", cols[0])] if full else [("Not yet available", "#f1f4f7")]
-        m.legend("Chance of precipitation", rain + [("Morning fronts", None, "group")] + FRONT_KEY, o.note)
+        m.legend("Chance of precipitation", rain, o.note)
         m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center (fronts); National Weather Service (precipitation)", stamp(max(x[0] for x in gs)) if gs else None)
     return run
 
@@ -1218,7 +1289,7 @@ def chart(n, raised=False, lines=False):
             raise NoData(f"Forecast chart: day {n} is for {d:%B %-d}, which has passed")
         if raised:
             import tv
-            m, cyc = tv_page(o, d)
+            m, cyc = tv_page(o, d, lines)
             got.update({nm: [] for nm in names[2:]})           # the model precipitation replaces NOAA's outlined areas
         else:
             m = Map("National Forecast", d.strftime("%A, %B %-d, %Y"), o.region, bool(FIX))
@@ -1243,8 +1314,9 @@ def chart(n, raised=False, lines=False):
         if raised:
             return tv_save(m, o, cyc, lines)
         items = [(l, c) for k, l, c in fills if got[k]] + [(l, c, "hatch") for k, l, c in hatch if got[k]]
-        items += FRONT_KEY
-        m.legend("Forecast", items, o.note); m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center", stamp(t))
+        if items or o.note:
+            m.legend("Forecast", items, o.note)
+        m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center", stamp(t))
     return run
 
 
@@ -1290,6 +1362,7 @@ MAPS = {  # key: (section, title, function)
  
  "gust3": ("Hazards", "Peak wind gusts", total("ds.wgust.bin", "Peak Wind Gusts", GUST_L, GUST_C, 2.23694, "miles per hour", "max")),
  **{f"qpf{n}": ("Rain", f"Rainfall total, day {n}", accum("rain", n)) for n in range(1, 8)},
+ **{f"{k}{n}": ("Rain", f"{t}, {PERIODS[n][2].lower()}", rain_past(n, k == "raind")) for n in PERIODS for k, t in (("rainp", "Precipitation"), ("raind", "Precipitation departure"))},
  "snow3": ("Snow", "Snowfall forecast, next 3 days", total("ds.snow.bin", "Snowfall Forecast, Next 3 Days", SNOW_L, SNOW_C, 39.3701, "inches", "sum", ("{:.1f}", .1))),
  "ice3": ("Snow", "Ice forecast", total("ds.iceaccum.bin", "Ice Accumulation Forecast", ICE_L, ICE_C, .0393701, "inches", "sum")), 
  "sf24": ("Snow", "24-hour snowfall", snowfall("24h")), "sf48": ("Snow", "48-hour snowfall", snowfall("48h")), "sf72": ("Snow", "72-hour snowfall", snowfall("72h")), "sfseason": ("Snow", "Season snowfall", snowfall("season")),
@@ -1317,7 +1390,7 @@ MAPS = {  # key: (section, title, function)
  "tseason": ("Climate", "Seasonal temperature", cpc("cpc_sea_temp_outlk", 0, 1, "Seasonal Temperature Outlook", 840, "tseason")), "pseason": ("Climate", "Seasonal precipitation", cpc("cpc_sea_precip_outlk", 0, 0, "Seasonal Precipitation Outlook", 840, "pseason")),
 }
 
-ALSO = {"wssi3": ["Snow"], "now_temp": ["Now"], "now_feels": ["Now"]}      # maps that appear under a second tab
+ALSO = {"wssi3": ["Snow"], "now_temp": ["Now"], "now_feels": ["Now"], "past7_min": ["Now"]}      # maps that appear under a second tab
 SECTIONS = ["Now", "Forecast", "Extended", "Jet Stream", "Hazards", "Rain", "Snow", "Winter", "Temperature", "Drought", "Water", "Climate"]
 MAPS = dict(sorted(MAPS.items(), key=lambda kv: SECTIONS.index(kv[1][0])))
 
@@ -1325,6 +1398,8 @@ MAPS = dict(sorted(MAPS.items(), key=lambda kv: SECTIONS.index(kv[1][0])))
 
 def group(k):
     """Heading this map sits under on its tab, below the tab's other maps."""
+    if k.startswith("rain"):
+        return "Past precipitation and departure from normal"
     return "TV style with pressure arrows" if k.startswith("tva") else "TV style" if k.startswith("tv") else None
 
 
@@ -1340,6 +1415,8 @@ def source_name(k):
         return "NOAA National Blend of Models"
     if k.startswith("qpf"):
         return "NOAA Weather Prediction Center"
+    if k.startswith("rain"):
+        return "NOAA National Weather Service"
     if k.startswith("tv"):
         return "NOAA Weather Prediction Center, NOAA Global Forecast System"
     if k.startswith("jet"):
@@ -1402,7 +1479,7 @@ def main():
         print("saved", o.out); return 0
     os.makedirs(o.out, exist_ok=True); folder = o.out; st = {"built": datetime.now(timezone.utc).isoformat(), "maps": {}}
     # draw several at once; maps that share large downloads stay together
-    groups = [[f"pattern{n}" for n in range(1, 13)], [f"qpf{n}" for n in range(1, 8)], [f"snowsum{n}" for n in range(1, 8)], ["depth", "swe", "melt"], [k for k in MAPS if k.startswith(("alert", "winter_alerts"))]] + [[f"jet{n}", f"jetna{n}"] for n in range(1, 8)] + [[f"tv{n}", f"tva{n}"] for n in range(1, 8)] + [[f"{k}{n}" for n in range(1, 8)] for k in ("high", "low", "dep")]
+    groups = [[f"pattern{n}" for n in range(1, 13)], [f"qpf{n}" for n in range(1, 8)], [f"snowsum{n}" for n in range(1, 8)], ["depth", "swe", "melt"], [k for k in MAPS if k.startswith(("alert", "winter_alerts"))]] + [[f"jet{n}", f"jetna{n}"] for n in range(1, 8)] + [[f"tv{n}", f"tva{n}"] for n in range(1, 8)] + [[f"{k}{n}" for n in PERIODS for k in ("rainp", "raind")]] + [[f"{k}{n}" for n in range(1, 8)] for k in ("high", "low", "dep")]
     jobs = groups + [[k] for k in MAPS if not any(k in g for g in groups)]
     if o.only:
         jobs = [[k] for k in MAPS if k.startswith(o.only)]; st["only"] = o.only
