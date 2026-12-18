@@ -621,6 +621,83 @@ def total(name, what, levels, colors, scale, unit, how, city=None):
     return run
 
 
+# ------------------------------------------------------------------ running totals, days 1 to 7
+WPC5 = "https://ftp-wpc.ncep.noaa.gov/5km_qpf/p24m_{0:%Y%m%d%H}f{1:03d}.grb"
+NBM = "https://noaa-nbm-grib2-pds.s3.amazonaws.com/blend.{0:%Y%m%d}/{0:%H}/core/blend.t{0:%H}z.core.f{1:03d}.co.grib2"
+_running = {}
+
+
+def running(kind):
+    """Running totals in inches after 1 to 7 days: (cycle, lon, lat, [7 grids]). Rain: WPC. Snow: National Blend of Models."""
+    if kind in _running:
+        return _running[kind]
+    now = datetime.now(timezone.utc); c0 = now.replace(minute=0, second=0, microsecond=0); step = 12 if kind == "rain" else 6; c0 -= timedelta(hours=c0.hour % step); err = None
+    for back in range(0, 25, step):
+        cyc = c0 - timedelta(hours=back)
+        try:
+            days = []
+            for n in range(7, 0, -1):                                       # day 7 first: it is the last to be posted
+                if kind == "rain":
+                    parts = [(read_grib(get(WPC5.format(cyc, 24 * n), f"p24m_{n}.grb", tries=2)), cyc + timedelta(hours=24 * n), 1 / 25.4)]
+                else:
+                    parts = []
+                    for h in range(24 * n - 18, 24 * n + 1, 6):
+                        url = NBM.format(cyc, h); idx = [x.split(":") for x in get(url + ".idx", f"nbm_{h}.idx", tries=2).decode().splitlines()]
+                        i = next((i for i, x in enumerate(idx) if x[3] == "ASNOW" and x[5] == f"{h - 6}-{h} hour acc fcst" and not "".join(x[6:]).strip()), None)
+                        if i is None:
+                            raise NoData(f"no 6-hour snowfall at hour {h}")
+                        end = int(idx[i + 1][1]) - 1 if i + 1 < len(idx) else ""
+                        parts.append((read_grib(get(url, f"nbm_{h}.grb2", f"{idx[i][1]}-{end}")), cyc + timedelta(hours=h), 39.3701))
+                tot = 0
+                for (ll, out), end, k in parts:
+                    if not FIX and out[0][1] != end:
+                        raise NoData(f"a period ends {stamp(out[0][1])}, expected {stamp(end)}")
+                    tot = tot + out[0][2] * k
+                days.insert(0, tot)
+            res = np.cumsum(np.stack(days), axis=0); _running[kind] = (cyc, *ll, res); return _running[kind]
+        except NoData as e:
+            err = e
+    raise NoData(f"7-day {kind} totals: {err}")
+
+
+def steady_cities(m, lon, lat, v, last, least, fmt):
+    """Label cities chosen from the 7-day total (largest first), so the same ones appear in every frame of a loop."""
+    from basemap import CITIES, T
+    from shapely.geometry import Point
+    rows = []
+    for c, la, lo in CITIES:
+        x, y = T.transform(lo, la)
+        if m.land.buffer(10000).contains(Point(x, y)):
+            i = np.unravel_index(np.nanargmin((lat - la) ** 2 + ((lon - lo) * np.cos(np.radians(la))) ** 2), lat.shape)
+            if np.isfinite(last[i]) and (last[i] >= least or m.region):
+                rows.append((last[i], v[i], c, la, lo, x, y))
+    done, w = [], m.ext[2] - m.ext[0]
+    for z, now_, c, la, lo, x, y in sorted(rows, reverse=True):
+        lab = f"{c} {fmt.format(now_)}"; half = (len(c) + 5) * w * .0040
+        if len(done) >= 22 or any(abs(x - a) < half + h + w * .004 and abs(y - b) < w * .024 for a, b, h in done):
+            continue
+        done.append((x, y, half))
+        if m.region:
+            m.text(lo, la, fmt.format(now_), fontsize=13, va="top")
+        elif float(fmt.format(now_)) > 0:
+            m.point(lo, la, INK, 4.5, z=12); m.text(lo, la, lab, fontsize=11, va="bottom")
+
+
+def accum(kind, n):
+    def run(o):
+        cyc, lon, lat, tot = running(kind); v, end = tot[n - 1], cyc + timedelta(hours=24 * n); span_ = "Day 1" if n == 1 else f"Days 1–{n}"
+        rain = kind == "rain"; name = "Rainfall" if rain else "Snowfall"; o.title = f"{name} total, {span_.lower()}"
+        if not np.isfinite(v).any() or np.nanmin(v) < -.1 or np.nanmax(v) > (45 if rain else 250):
+            raise NoData(f"{o.title}: values look wrong ({np.nanmin(v):.1f} to {np.nanmax(v):.1f} inches)")
+        lv, cols = ([k for k, _ in QPF] + [60], [c for _, c in QPF]) if rain else (SNOW_L[:-1] + [300], SNOW_C)
+        m = Map(f"{name} Forecast Total, {span_}", f"{stamp(cyc)} to {stamp(end)}", o.region, bool(FIX))
+        m.contour(lon, lat, np.where(np.isfinite(v), np.minimum(v, lv[-1] * .999), 0), lv, cols)
+        steady_cities(m, lon, lat, v, tot[6], 1, "{:.1f}")
+        m.legend("Rain and melted snow\n(inches)" if rain else "Inches", [(f"{a:g} – {b:g}" if i + 1 < len(cols) else f"{a:g}+", c) for i, (a, b, c) in enumerate(zip(lv, lv[1:], cols))][::-1], o.note)
+        m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center" if rain else "NOAA National Blend of Models", stamp(cyc))
+    return run
+
+
 # ------------------------------------------------------------------ observed snow
 def read_nc(raw):
     """NOHRSC season file (NetCDF, regular latitude/longitude grid), in inches."""
@@ -1057,8 +1134,7 @@ MAPS = {  # key: (section, title, function)
  "alert_other": ("Hazards", "Fog, Air Quality and other watches, warnings and advisories", lambda o: alerts(o, ("Fog, air quality, other",), "Fog, Air Quality and Other Watches, Warnings and Advisories", True)),
  
  "gust3": ("Hazards", "Peak wind gusts", total("ds.wgust.bin", "Peak Wind Gusts", GUST_L, GUST_C, 2.23694, "miles per hour", "max")),
- "qpf1": ("Rain", "Rainfall forecast, day 1", qpf(1, "Rainfall Forecast, Day 1", "qpf1", 0.25)), "qpf3": ("Rain", "Rainfall forecast, 3 days", qpf(9, "Rainfall Forecast, Next 3 Days", "qpf3", 0.5)),
- "qpf7": ("Rain", "Rainfall forecast, 7 days", qpf(11, "Rainfall Forecast, Next 7 Days", "qpf7", 1)),
+ **{f"qpf{n}": ("Rain", f"Rainfall total, day {n}", accum("rain", n)) for n in range(1, 8)},
  "snow3": ("Snow", "Snowfall forecast, next 3 days", total("ds.snow.bin", "Snowfall Forecast, Next 3 Days", SNOW_L, SNOW_C, 39.3701, "inches", "sum", ("{:.1f}", .1))),
  "ice3": ("Snow", "Ice forecast", total("ds.iceaccum.bin", "Ice Accumulation Forecast", ICE_L, ICE_C, .0393701, "inches", "sum")), 
  "sf24": ("Snow", "24-hour snowfall", snowfall("24h")), "sf48": ("Snow", "48-hour snowfall", snowfall("48h")), "sf72": ("Snow", "72-hour snowfall", snowfall("72h")), "sfseason": ("Snow", "Season snowfall", snowfall("season")),
@@ -1067,6 +1143,7 @@ MAPS = {  # key: (section, title, function)
  "wssi1": ("Winter", "Winter storm impacts, day 1", winter(1, "Winter Storm Impacts, Day 1", "wssi")), "wssi2": ("Winter", "Winter storm impacts, day 2", winter(2, "Winter Storm Impacts, Day 2", "wssi")),
  "wssi3": ("Winter", "Winter storm impacts, day 3", winter(3, "Winter Storm Impacts, Day 3", "wssi")), "winter": ("Winter", "Winter storm impacts, next 3 days", winter(4, "Winter Storm Impacts, Next 3 Days", "wssi")),
  "winter_alerts": ("Winter", "Winter watches, warnings and advisories", lambda o: alerts(o, ("Winter weather", "Cold"), "Winter Watches, Warnings and Advisories")),
+ **{f"snowsum{n}": ("Snow", f"Snowfall total, day {n}", accum("snow", n)) for n in range(1, 8)},
  "drought": ("Drought", "U.S. Drought Monitor", drought), "drought_month": ("Drought", "Monthly drought outlook", drought_outlook(1, "Monthly Drought Outlook", 35, "dom")),
  "drought_season": ("Drought", "Seasonal drought outlook", drought_outlook(4, "Seasonal Drought Outlook", 35, "dos")),
  **{f"chart{n}": ("Forecast", f"National forecast, day {n}", chart_ext(n)) for n in (4, 5, 6, 7)},
@@ -1095,6 +1172,10 @@ def source_name(k):
         return "National Weather Service"
     if k.startswith("past7"):
         return "NOAA Regional Climate Centers"
+    if k.startswith("snowsum"):
+        return "NOAA National Blend of Models"
+    if k.startswith("qpf"):
+        return "NOAA Weather Prediction Center"
     if k.startswith("jet"):
         return "NOAA Global Forecast System"
     if re.match(r"(high|low|dep)\d", k):
@@ -1155,7 +1236,7 @@ def main():
         print("saved", o.out); return 0
     os.makedirs(o.out, exist_ok=True); folder = o.out; st = {"built": datetime.now(timezone.utc).isoformat(), "maps": {}}
     # draw several at once; maps that share large downloads stay together
-    groups = [["depth", "swe", "melt"], [k for k in MAPS if k.startswith(("alert", "winter_alerts"))]] + [[f"jet{n}", f"jetna{n}"] for n in range(1, 8)] + [[f"{k}{n}" for n in range(1, 8)] for k in ("high", "low", "dep")]
+    groups = [[f"qpf{n}" for n in range(1, 8)], [f"snowsum{n}" for n in range(1, 8)], ["depth", "swe", "melt"], [k for k in MAPS if k.startswith(("alert", "winter_alerts"))]] + [[f"jet{n}", f"jetna{n}"] for n in range(1, 8)] + [[f"{k}{n}" for n in range(1, 8)] for k in ("high", "low", "dep")]
     jobs = groups + [[k] for k in MAPS if not any(k in g for g in groups)]
     if o.only:
         jobs = [[k] for k in MAPS if k.startswith(o.only)]; st["only"] = o.only
