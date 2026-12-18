@@ -22,7 +22,7 @@
     area.querySelectorAll('[data-copy="1"]').forEach(c => { c.hidden = !name; });
   }
   // ---- loops
-  const day = m => { const x = /^(\w{3})\w*, \w+ (\d+)/.exec(m.title); return x ? x[1] + ' ' + x[2] : m.title; };
+  const day = m => { const x = /^(\w{3})\w*, \w+ (\d+)/.exec(m.title); const y = /days? (?:1\u2013)?(\d)$/.exec(m.title); return x ? x[1] + ' ' + x[2] : y ? 'Day ' + y[1] : m.title; };
   function frame(i) {
     reel.i = (i + reel.list.length) % reel.list.length; const m = reel.list[reel.i], im = box.querySelector('img');
     im.src = reel.pics[reel.i].src; im.alt = m.title + ' map'; box.querySelector('strong').textContent = reel.loop.title;
