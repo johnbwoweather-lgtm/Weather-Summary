@@ -22,6 +22,7 @@ if st.get("only"):
 # Animated loops. Made from the maps drawn in this run; otherwise the previous loop is kept.
 LOOPS = [("loop_jet", "Jet Stream", "U.S. jet stream, 7-day loop", "Build U.S. loop", [f"jet{n}" for n in range(1, 8)]),
          ("loop_jetna", "Jet Stream", "North America jet stream, 7-day loop", "Build North America loop", [f"jetna{n}" for n in range(1, 8)]),
+         ("loop_pattern", "Jet Stream", "Jet stream pattern, 12-day loop", "Build 12-day pattern loop", [f"pattern{n}" for n in range(1, 13)]),
          ("loop_rain", "Rain", "Rainfall total, 7-day loop", "Build rainfall loop", [f"qpf{n}" for n in range(1, 8)]),
          ("loop_snow", "Snow", "Snowfall total, 7-day loop", "Build snowfall loop", [f"snowsum{n}" for n in range(1, 8)])]
 st["columns"] = {"Jet Stream": 2}          # U.S. on the left, North America on the right
