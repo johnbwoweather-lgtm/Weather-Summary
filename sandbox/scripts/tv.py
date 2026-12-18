@@ -73,6 +73,15 @@ def layers(m):
     return [(3.0e4 * u, 3.2e4 * u, "shadow")] + [(k * 2.6e3 * u, k * 2.8e3 * u, "side") for k in range(6, 0, -1)] + [(0, 0, "face")]
 
 
+def raised_shape(m, X, Y, z, color, dz):
+    """Raise the area where z is above .2. Its outline is traced once and reused: tracing it per layer needs several GB."""
+    cs = m.ax.contourf(X, Y, z, levels=[.2, 2], colors="none"); paths = [p for p in cs.get_paths() if len(p.vertices)]; cs.remove(); del cs
+    for dx, dy, part in layers(m):
+        c, a, o = {"shadow": ("black", .16, 9), "side": (dark(color), 1, 10), "face": (color, 1, 11)}[part]
+        for p in paths:
+            m.ax.add_patch(PathPatch(p, transform=Affine2D().translate(dx, -dy) + m.ax.transData, facecolor=c, edgecolor="none", alpha=a, zorder=o + dz))
+
+
 def letter(m, ch, x, y):
     """Raised H or L."""
     m.letters = getattr(m, "letters", []) + [(x, y)]

@@ -1158,8 +1158,7 @@ def chart_ext(n, raised=False, lines=False):
                 z = gaussian_filter(np.kron(k.astype(float), np.ones((3, 3))), 2.1)
                 if raised:
                     import tv
-                    for dx, dy, part in tv.layers(m):
-                        m.ax.contourf(X + dx, Y - dy, z, levels=[.2, 2], colors=["#000000" if part == "shadow" else tv.dark(c) if part == "side" else c], alpha=.16 if part == "shadow" else 1, zorder={"shadow": 9, "side": 10, "face": 11}[part] + i * .1)
+                    tv.raised_shape(m, X, Y, z, c, i * .1)
                 else:
                     m.ax.contourf(X, Y, z, levels=[.27, 2], colors=[c], zorder=10 + i * .1)
         for ch, x, y in marks:
