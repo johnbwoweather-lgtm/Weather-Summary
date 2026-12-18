@@ -77,7 +77,13 @@
     row.append(button('Enlarge', () => show(m)), m.url ? button('Open original', () => window.open(m.url, '_blank', 'noopener'), 'sb-main') : button('Save image', () => save(m, note), 'sb-main'));
     f.append(el('figcaption', '', m.title), th, row, src); return f;
   }
+  // The WordPress page can hold a second, unfilled copy of the map block; remove its leftover "Loading maps..." text.
+  function tidy() {
+    document.querySelectorAll('.bwo-sb').forEach(b => { if (b !== root && !b.dataset.ready) b.remove(); });
+    [...(root.parentNode ? root.parentNode.childNodes : [])].forEach(n => { if (n !== root && n.textContent.trim() === 'Loading maps...') n.remove(); });
+  }
   async function load() {
+    tidy();
     stamp = Math.floor(Date.now() / 3e5);
     let s;
     try { const r = await fetch(base + 'status.json?t=' + stamp); if (!r.ok) throw 0; s = await r.json(); }
@@ -93,7 +99,7 @@
       loops.filter(l => l.section === n).forEach(l => head.append(button(l.button || 'Build loop', () => buildLoop(l), 'sb-main')));
       sec.append(head, g); return sec;
     }));
-    note.textContent = 'Select a map to enlarge it.'; pick(names.includes(current) ? current : '');
+    tidy(); note.textContent = 'Select a map to enlarge it.'; pick(names.includes(current) ? current : '');
   }
   box.querySelector('[data-act=prev]').onclick = () => step(-1);
   box.querySelector('[data-act=next]').onclick = () => step(1);
