@@ -296,7 +296,7 @@ def grids(name):
     return ll, sorted(out, key=lambda r: r[1])
 
 
-def read_grib(raw):
+def read_grib(raw, most=700):
     import eccodes as ec
     with tempfile.NamedTemporaryFile(delete=False) as tf:
         tf.write(raw)
@@ -304,7 +304,7 @@ def read_grib(raw):
     with open(tf.name, "rb") as fh:
         while (g := ec.codes_grib_new_from_file(fh)) is not None:
             I = lambda k: ec.codes_get(g, k, int)
-            nx, ny = I("Nx"), I("Ny"); k = max(1, nx // 700)
+            nx, ny = I("Nx"), I("Ny"); k = max(1, nx // most)
             v = ec.codes_get_array(g, "values").reshape(ny, nx).astype(float)
             # NWS writes every second row right-to-left; put them all left-to-right
             if I("alternativeRowScanning"):
@@ -591,6 +591,45 @@ def jet(n, na=False):
         m.ax.set_xlim(x0, x1); m.ax.set_ylim(y0, y1)
         m.legend("Wind speed (mph)", [(f"{a} – {b}" if b < 400 else f"{a}+", c) for a, b, c in zip(JET_L, JET_L[1:], JET_C)][::-1], o.note)
         m.sites(o.site); m.save(o.out, "NOAA Global Forecast System (GFS)", stamp(cyc))
+    return run
+
+
+def tv(n):
+    """TV-style map at 18Z from the NOAA GFS model: pressure, thickness and precipitation type, n-th day from the next 18Z."""
+    def run(o):
+        import tv as style
+        now = datetime.now(timezone.utc); t = now.replace(hour=18, minute=0, second=0, microsecond=0)
+        if now - t > timedelta(hours=2):
+            t += timedelta(days=1)
+        t += timedelta(days=n - 1); c0 = (now - timedelta(hours=4)).replace(minute=0, second=0, microsecond=0); c0 -= timedelta(hours=c0.hour % 6); err = None
+        want = [("slp", "PRMSL", "mean sea level", "0p50"), ("z500", "HGT", "500 mb", "0p50"), ("z1000", "HGT", "1000 mb", "0p50")] + [(k, v, "surface", "0p25") for k, v in (("rate", "PRATE"), ("snow", "CSNOW"), ("sleet", "CICEP"), ("ice", "CFRZR"), ("rain", "CRAIN"))]
+        for back in range(0, 25, 6):
+            cyc = c0 - timedelta(hours=back); g = {}
+            try:
+                for res in ("0p50", "0p25"):
+                    url = GFS.format(cyc, int((t - cyc).total_seconds() // 3600)).replace("0p50", res)
+                    idx = [x.split(":") for x in get(url + ".idx", f"gfs_{res}.idx").decode().splitlines()]
+                    for key, var, lev, r in want:
+                        if r == res:          # the value at that hour, not the several-hour average
+                            i = next(i for i, x in enumerate(idx) if x[3] == var and x[4] == lev and re.fullmatch(r"\d+ (hour|day) fcst", x[5]))
+                            ll, out = read_grib(get(url, f"gfs_{key}.grb2", f"{idx[i][1]}-{int(idx[i + 1][1]) - 1}"), 1440); g[key] = out[0][2]
+                            if out[0][1] != t and not FIX:
+                                raise NoData(f"file is for {stamp(out[0][1])}, not {stamp(t)}")
+                            if abs(ll[1][0, 0] - 90) > .01 or abs(ll[0][0, 0]) > .01:
+                                raise NoData("the model grid has changed")
+                break
+            except (NoData, StopIteration, IndexError) as e:
+                err = e
+        else:
+            raise NoData(f"TV forecast: no GFS forecast for {t:%B %-d} ({err})")
+
+        def fine(a):                                                       # half-degree to quarter-degree grid
+            a = np.stack([a, (a + np.roll(a, -1, 1)) / 2], 2).reshape(361, 1440); b = np.empty((721, 1440)); b[::2] = a; b[1::2] = (a[:-1] + a[1:]) / 2; return b
+        slp, thick, rate = fine(g["slp"] / 100), fine((g["z500"] - g["z1000"]) / 10), g["rate"] * 141.732      # mm/s to inches per hour
+        if not (850 < slp.min() and slp.max() < 1100 and 440 < thick.min() and thick.max() < 620 and -.01 <= rate.min() and rate.max() < 20):
+            raise NoData("TV forecast: the model values look wrong")
+        local = t.astimezone(CT); o.title = f"{local:%A, %B %-d}: TV forecast map"
+        style.draw(o.out, local, slp, thick, rate, g["snow"], np.maximum(g["sleet"], g["ice"]), g["rain"], 90, 0, .25, "NOAA GFS model", stamp(cyc), bool(FIX))
     return run
 
 
@@ -1230,6 +1269,7 @@ MAPS = {  # key: (section, title, function)
  "drought": ("Drought", "U.S. Drought Monitor", drought), "drought_month": ("Drought", "Monthly drought outlook", drought_outlook(1, "Monthly Drought Outlook", 35, "dom")),
  "drought_season": ("Drought", "Seasonal drought outlook", drought_outlook(4, "Seasonal Drought Outlook", 35, "dos")),
  **{f"chart{n}": ("Forecast", f"National forecast, day {n}", chart_ext(n)) for n in (4, 5, 6, 7)},
+ **{f"tv{n}": ("TV Forecast", f"TV forecast map, day {n}", tv(n)) for n in range(1, 8)},
  "now_slp": ("Now", "Current sea-level pressure", now_map("slp")), "now_dew": ("Now", "Current dew point", now_map("dew")),
  "now_temp": ("Temperature", "Current temperature", now_map("temp")), "now_feels": ("Winter", "Current feels-like temperature", now_map("feels")),
  **{f"{k}{n}": ("Temperature", f"{t}, day {n}", temps(k, n)) for k, t in (("high", "High temperature"), ("low", "Low temperature"), ("dep", "Temperature departure")) for n in range(1, 8)},
@@ -1245,7 +1285,7 @@ MAPS = {  # key: (section, title, function)
 }
 
 ALSO = {"wssi3": ["Snow"], "now_temp": ["Now"], "now_feels": ["Now"]}      # maps that appear under a second tab
-SECTIONS = ["Now", "Forecast", "Extended", "Jet Stream", "Hazards", "Rain", "Snow", "Winter", "Temperature", "Drought", "Water", "Climate"]
+SECTIONS = ["Now", "Forecast", "TV Forecast", "Extended", "Jet Stream", "Hazards", "Rain", "Snow", "Winter", "Temperature", "Drought", "Water", "Climate"]
 MAPS = dict(sorted(MAPS.items(), key=lambda kv: SECTIONS.index(kv[1][0])))
 
 
@@ -1262,7 +1302,7 @@ def source_name(k):
         return "NOAA National Blend of Models"
     if k.startswith("qpf"):
         return "NOAA Weather Prediction Center"
-    if k.startswith("jet"):
+    if k.startswith(("jet", "tv")):
         return "NOAA Global Forecast System"
     if re.match(r"(high|low|dep)\d", k):
         return "National Weather Service" + (", NOAA normals" if k[0] == "d" else "")
@@ -1322,7 +1362,7 @@ def main():
         print("saved", o.out); return 0
     os.makedirs(o.out, exist_ok=True); folder = o.out; st = {"built": datetime.now(timezone.utc).isoformat(), "maps": {}}
     # draw several at once; maps that share large downloads stay together
-    groups = [[f"pattern{n}" for n in range(1, 13)], [f"qpf{n}" for n in range(1, 8)], [f"snowsum{n}" for n in range(1, 8)], ["depth", "swe", "melt"], [k for k in MAPS if k.startswith(("alert", "winter_alerts"))]] + [[f"jet{n}", f"jetna{n}"] for n in range(1, 8)] + [[f"{k}{n}" for n in range(1, 8)] for k in ("high", "low", "dep")]
+    groups = [[f"pattern{n}" for n in range(1, 13)], [f"qpf{n}" for n in range(1, 8)], [f"snowsum{n}" for n in range(1, 8)], ["depth", "swe", "melt"], [f"tv{n}" for n in range(1, 5)], [f"tv{n}" for n in range(5, 8)], [k for k in MAPS if k.startswith(("alert", "winter_alerts"))]] + [[f"jet{n}", f"jetna{n}"] for n in range(1, 8)] + [[f"{k}{n}" for n in range(1, 8)] for k in ("high", "low", "dep")]
     jobs = groups + [[k] for k in MAPS if not any(k in g for g in groups)]
     if o.only:
         jobs = [[k] for k in MAPS if k.startswith(o.only)]; st["only"] = o.only
