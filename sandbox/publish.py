@@ -41,10 +41,21 @@ for key, section, title, button, frames in LOOPS:
             sheet.paste(im, (0, 720 * i))
         pal = sheet.quantize(200, method=Image.MEDIANCUT)
         ims = [im.quantize(palette=pal, dither=Image.NONE) for im in ims]
-        ims[0].save(f"{new}/{key}.gif", save_all=True, append_images=ims[1:], duration=[1200] * (len(ims) - 1) + [2600], loop=0, disposal=1)
-        st["loops"].append({"key": key, "section": section, "title": title, "button": button, "frames": frames, "updated": st["built"]})
+        ims[0].save(f"{new}/{key}.gif", save_all=True, append_images=ims[1:], duration=[750] * (len(ims) - 1) + [1500], loop=0, disposal=1)
+        files = ["gif"]
+        try:                                                             # video and PowerPoint copies with Start/Stop controls
+            sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts"))
+            import loop_ppt
+            ms = loop_ppt.make_mp4([f"{new}/{k}.png" for k in frames], f"{new}/{key}.mp4"); files.append("mp4")
+            loop_ppt.make_pptx(f"{new}/{key}.mp4", f"{new}/{frames[0]}.png", title, ms, f"{new}/{key}.pptx"); files.append("pptx")
+        except Exception as e:
+            print(f"::warning::{key}: no video or PowerPoint copy this time ({e})")
+        st["loops"].append({"key": key, "section": section, "title": title, "button": button, "frames": frames, "files": files, "updated": st["built"]})
     elif key in old_loops and os.path.exists(f"{old}/{key}.gif"):
-        shutil.copy(f"{old}/{key}.gif", f"{new}/{key}.gif"); st["loops"].append(old_loops[key])
+        for x in old_loops[key].get("files", ["gif"]):
+            if os.path.exists(f"{old}/{key}.{x}"):
+                shutil.copy(f"{old}/{key}.{x}", f"{new}/{key}.{x}")
+        st["loops"].append(old_loops[key])
 
 # The two weekly TV-style maps are made by a separate task and saved in this repository; show them on the Forecast tab.
 import urllib.request

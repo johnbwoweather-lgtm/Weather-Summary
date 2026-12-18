@@ -874,6 +874,30 @@ def snowfall(kind):
     return run
 
 
+def snowfall_week(o):
+    """Past 7 days of snowfall: the seven daily NOHRSC analyses ending at the newest 12Z, added up."""
+    now = datetime.now(timezone.utc); files = {}
+    for m0 in dict.fromkeys(f"{now - timedelta(days=d):%Y%m}" for d in range(0, 10)):
+        u = f"https://www.nohrsc.noaa.gov/snowfall/data/{m0}/"
+        try:
+            for m in re.finditer(r"sfav2_CONUS_24h_(\d{10})\w*\.grb2", get(u, "sf_24h.txt").decode("utf8", "replace")):
+                files[datetime.strptime(m.group(1), "%Y%m%d%H").replace(tzinfo=timezone.utc)] = u + m.group(0)
+        except NoData:
+            pass
+    ends = sorted(t for t in files if t.hour == 12 and now - t < timedelta(hours=60) and all(t - timedelta(days=k) in files for k in range(7)))
+    if not ends:
+        raise NoData("7-day snowfall: NOAA doesn't list seven daily files in a row")
+    t = ends[-1]; tot = None
+    for k in range(7):
+        ll, out = read_grib(get(files[t - timedelta(days=k)], f"sf24_{k}.grb2")); v = np.ma.filled(np.ma.masked_invalid(out[0][2]), np.nan) * 39.3701
+        if tot is not None and v.shape != tot.shape:
+            raise NoData("7-day snowfall: the daily grids don't match")
+        tot = v if tot is None else tot + v
+    if not 0 <= np.nanmax(tot) < 400:
+        raise NoData("7-day snowfall: values look wrong")
+    amount(o, "7-Day Snowfall", f"{stamp(t - timedelta(days=7))} to {stamp(t)}", *ll, tot, SNOW_L[:-1] + [400], SNOW_C, "inches", "NOAA NOHRSC National Snowfall Analysis", stamp(t), ("{:.1f}", .1))
+
+
 # ------------------------------------------------------------------ observed precipitation and its departure from normal
 PERIODS = {"1": ("1day", 1, "Past 24 Hours"), "3": ("last3days", 3, "Past 3 Days"), "5": ("last5days", 5, "Past 5 Days"), "7": ("last7days", 7, "Past 7 Days"),
            "30": ("last30days", 30, "Past 30 Days"), "60": ("last60days", 60, "Past 60 Days"), "90": ("last90days", 90, "Past 90 Days"), "ytd": ("ytd", 0, "Year to Date")}
@@ -1366,7 +1390,7 @@ MAPS = {  # key: (section, title, function)
  **{f"{k}{n}": ("Rain", f"{t}, {PERIODS[n][2].lower()}", rain_past(n, k == "raind")) for n in PERIODS for k, t in (("rainp", "Precipitation"), ("raind", "Precipitation departure"))},
  "snow3": ("Snow", "Snowfall forecast, next 3 days", total("ds.snow.bin", "Snowfall Forecast, Next 3 Days", SNOW_L, SNOW_C, 39.3701, "inches", "sum", ("{:.1f}", .1))),
  "ice3": ("Snow", "Ice forecast", total("ds.iceaccum.bin", "Ice Accumulation Forecast", ICE_L, ICE_C, .0393701, "inches", "sum")), 
- "sf24": ("Snow", "24-hour snowfall", snowfall("24h")), "sf48": ("Snow", "48-hour snowfall", snowfall("48h")), "sf72": ("Snow", "72-hour snowfall", snowfall("72h")), "sfseason": ("Snow", "Season snowfall", snowfall("season")),
+ "sf24": ("Snow", "24-hour snowfall", snowfall("24h")), "sf48": ("Snow", "48-hour snowfall", snowfall("48h")), "sf72": ("Snow", "72-hour snowfall", snowfall("72h")), "sf7d": ("Snow", "7-day snowfall", snowfall_week), "sfseason": ("Snow", "Season snowfall", snowfall("season")),
  "snowdep": ("Snow", "Season snowfall compared with normal", snow_departure), "depth": ("Snow", "Snow depth", snodas(1036, "Snow Depth", DEPTH_L, SNOW_C, .0393701, "inches", ("{:.0f}", .5))),
  "swe": ("Snow", "Snow water equivalent", snodas(1034, "Snow Water Equivalent", SWE_L, SWE_C, .0393701, "inches of water")), "melt": ("Snow", "Snow melt, past 24 hours", snodas(1044, "Snow Melt, Past 24 Hours", MELT_L, MELT_C, .000393701, "inches of water")),
  "wssi1": ("Winter", "Winter storm impacts, day 1", winter(1, "Winter Storm Impacts, Day 1", "wssi")), "wssi2": ("Winter", "Winter storm impacts, day 2", winter(2, "Winter Storm Impacts, Day 2", "wssi")),
@@ -1425,7 +1449,7 @@ def source_name(k):
     if re.match(r"(high|low|dep)\d", k):
         return "National Weather Service" + (", NOAA normals" if k[0] == "d" else "")
     for name, keys in (("National Weather Service", "alerts winter_alerts gust3 snow3 ice3 " + " ".join(k for k in MAPS if k.startswith("alert_"))), ("U.S. Drought Monitor", "drought"), ("NOAA National Water Prediction Service", "rivers rivers_fcst"),
-                       ("NOAA NOHRSC", "sf24 sf48 sf72 sfseason depth swe melt"), ("NOAA Regional Climate Centers", "snowdep"), ("NOAA Weather Prediction Center", "chart1 chart2 chart3 chart4 chart5 chart6 chart7 qpf1 qpf3 qpf7 winter wssi1 wssi2 wssi3")):
+                       ("NOAA NOHRSC", "sf24 sf48 sf72 sf7d sfseason depth swe melt"), ("NOAA Regional Climate Centers", "snowdep"), ("NOAA Weather Prediction Center", "chart1 chart2 chart3 chart4 chart5 chart6 chart7 qpf1 qpf3 qpf7 winter wssi1 wssi2 wssi3")):
         if k in keys.split():
             return name
     return "NOAA Climate Prediction Center"
