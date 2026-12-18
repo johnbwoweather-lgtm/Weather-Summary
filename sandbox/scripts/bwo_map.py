@@ -626,19 +626,21 @@ def gfs_precip(t):
     return cyc, (rate, g["rain"], g["snow"], np.maximum(g["sleet"], g["ice"])), g["slp"] / 100
 
 
-def tv_page(o, d):
+def tv_page(o, d, lines=False):
     """Base map and precipitation for a TV-style map on date d, at the 12Z time of NOAA's fronts."""
     import tv
-    t = datetime(d.year, d.month, d.day, 12, tzinfo=timezone.utc); cyc, grids_, slp = gfs_precip(t); lines = bool(os.environ.get("TV_LINES")); hour = f"{t.astimezone(CT):%-I %p} CT"
+    t = datetime(d.year, d.month, d.day, 12, tzinfo=timezone.utc); cyc, grids_, slp = gfs_precip(t); hour = f"{t.astimezone(CT):%-I %p} CT"
     m = Map("National Forecast", f"{d:%A, %B %-d, %Y}  ·  {hour}", o.region, bool(FIX)); tv.precip(m, *grids_); tv.legend(m, hour, FRONT_KEY, lines)
     if lines:
         tv.wind_lines(m, slp)
-    o.title = f"{d:%A, %B %-d}: TV-style forecast"
+    o.title = f"{d:%A, %B %-d}: TV style" + (" with pressure arrows" if lines else "")
     return m, cyc
 
 
-def tv_save(m, o, cyc):
-    m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center (fronts); NOAA GFS model (precipitation" + (", pressure)" if os.environ.get("TV_LINES") else ")"), stamp(cyc))
+def tv_save(m, o, cyc, lines=False):
+    import tv
+    tv.clear_numbers(m)
+    m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center (fronts); NOAA GFS model (precipitation" + (", pressure)" if lines else ")"), stamp(cyc))
 
 
 def amount(o, title, sub, lon, lat, v, levels, colors, unit, source, updated, city=None):
@@ -1121,7 +1123,7 @@ def chart_px_to_map(x, y):
     return T.transform(lon, lat)
 
 
-def chart_ext(n, raised=False):
+def chart_ext(n, raised=False, lines=False):
     """Days 4-7: WPC's forecast fronts over the NWS chance of precipitation."""
     def run(o):
         from scipy.ndimage import binary_closing, gaussian_filter
@@ -1136,7 +1138,7 @@ def chart_ext(n, raised=False):
         if d != want:
             raise NoData(f"National forecast: no WPC chart for {want:%A, %B %-d} yet")
         if raised:
-            m, cyc = tv_page(o, d)
+            m, cyc = tv_page(o, d, lines)
         else:
             gs = []
             for part in ("VP.001-003/", "VP.004-007/"):
@@ -1168,14 +1170,14 @@ def chart_ext(n, raised=False):
                 m.ax.text(mx, my, ch, fontsize=30, weight="bold", ha="center", va="center", color="#1d4ed8" if ch == "H" else "#d11f1f", path_effects=m._halo(3.5), zorder=14)
         m.ax.set_xlim(m.ext[0], m.ext[2]); m.ax.set_ylim(m.ext[1], m.ext[3])
         if raised:
-            return tv_save(m, o, cyc)
+            return tv_save(m, o, cyc, lines)
         rain = [("90% or more", cols[3]), ("70–90%", cols[2]), ("50–70%", cols[1]), ("30–50%", cols[0])] if full else [("Not yet available", "#f1f4f7")]
         m.legend("Chance of precipitation", rain + [("Morning fronts", None, "group")] + FRONT_KEY, o.note)
         m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center (fronts); National Weather Service (precipitation)", stamp(max(x[0] for x in gs)) if gs else None)
     return run
 
 
-def chart(n, raised=False):
+def chart(n, raised=False, lines=False):
     def run(o):
         svc = f"{V}/outlooks/natl_fcst_wx_chart/MapServer"
         for wait in (0, 20, 40):       # NOAA briefly lists no layers while it reloads this service
@@ -1240,7 +1242,7 @@ def chart(n, raised=False):
                 continue
             m.text(*f["geometry"]["coordinates"][:2], "H" if h else "L", fontsize=30, color="#1d4ed8" if h else "#d11f1f", weight="bold", zorder=14)
         if raised:
-            return tv_save(m, o, cyc)
+            return tv_save(m, o, cyc, lines)
         items = [(l, c) for k, l, c in fills if got[k]] + [(l, c, "hatch") for k, l, c in hatch if got[k]]
         items += FRONT_KEY
         m.legend("Forecast", items, o.note); m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center", stamp(t))
@@ -1301,7 +1303,7 @@ MAPS = {  # key: (section, title, function)
  "drought": ("Drought", "U.S. Drought Monitor", drought), "drought_month": ("Drought", "Monthly drought outlook", drought_outlook(1, "Monthly Drought Outlook", 35, "dom")),
  "drought_season": ("Drought", "Seasonal drought outlook", drought_outlook(4, "Seasonal Drought Outlook", 35, "dos")),
  **{f"chart{n}": ("Forecast", f"National forecast, day {n}", chart_ext(n)) for n in (4, 5, 6, 7)},
- **{f"tv{n}": ("TV Forecast", f"TV-style forecast, day {n}", chart(n, True) if n < 4 else chart_ext(n, True)) for n in range(1, 8)},
+ **{f"{k}{n}": ("Forecast", f"{t}, day {n}", (chart if n < 4 else chart_ext)(n, True, k == "tva")) for k, t in (("tv", "TV style"), ("tva", "TV style with pressure arrows")) for n in range(1, 8)},
  "now_slp": ("Now", "Current sea-level pressure", now_map("slp")), "now_dew": ("Now", "Current dew point", now_map("dew")),
  "now_temp": ("Temperature", "Current temperature", now_map("temp")), "now_feels": ("Winter", "Current feels-like temperature", now_map("feels")),
  **{f"{k}{n}": ("Temperature", f"{t}, day {n}", temps(k, n)) for k, t in (("high", "High temperature"), ("low", "Low temperature"), ("dep", "Temperature departure")) for n in range(1, 8)},
@@ -1317,9 +1319,14 @@ MAPS = {  # key: (section, title, function)
 }
 
 ALSO = {"wssi3": ["Snow"], "now_temp": ["Now"], "now_feels": ["Now"]}      # maps that appear under a second tab
-SECTIONS = ["Now", "Forecast", "TV Forecast", "Extended", "Jet Stream", "Hazards", "Rain", "Snow", "Winter", "Temperature", "Drought", "Water", "Climate"]
+SECTIONS = ["Now", "Forecast", "Extended", "Jet Stream", "Hazards", "Rain", "Snow", "Winter", "Temperature", "Drought", "Water", "Climate"]
 MAPS = dict(sorted(MAPS.items(), key=lambda kv: SECTIONS.index(kv[1][0])))
 
+
+
+def group(k):
+    """Heading this map sits under on its tab, below the tab's other maps."""
+    return "TV style with pressure arrows" if k.startswith("tva") else "TV style" if k.startswith("tv") else None
 
 
 def source_name(k):
@@ -1363,7 +1370,7 @@ def draw_job(job):
             if t.date() == datetime.now(CT).date() and t.hour >= 10 and os.path.exists(src):
                 import shutil
                 shutil.copy(src, os.path.join(folder, k + ".png")); out.append((k, e)); print("SAME", k, flush=True); continue
-        sec, title, fn = MAPS[k]; r = {"section": sec, "title": title, "source": source_name(k), "also": ALSO.get(k, []), "ok": True}
+        sec, title, fn = MAPS[k]; r = {"section": sec, "title": title, "source": source_name(k), "also": ALSO.get(k, []), "ok": True, **({"group": group(k)} if group(k) else {})}
         o = argparse.Namespace(out=os.path.join(folder, k + ".png"), region=None, site=[], note=[]); t0 = time.time()
         try:
             fn(o); r["updated"] = built; r["title"] = getattr(o, "title", title)
@@ -1396,7 +1403,7 @@ def main():
         print("saved", o.out); return 0
     os.makedirs(o.out, exist_ok=True); folder = o.out; st = {"built": datetime.now(timezone.utc).isoformat(), "maps": {}}
     # draw several at once; maps that share large downloads stay together
-    groups = [[f"pattern{n}" for n in range(1, 13)], [f"qpf{n}" for n in range(1, 8)], [f"snowsum{n}" for n in range(1, 8)], ["depth", "swe", "melt"], [f"tv{n}" for n in range(1, 5)], [f"tv{n}" for n in range(5, 8)], [k for k in MAPS if k.startswith(("alert", "winter_alerts"))]] + [[f"jet{n}", f"jetna{n}"] for n in range(1, 8)] + [[f"{k}{n}" for n in range(1, 8)] for k in ("high", "low", "dep")]
+    groups = [[f"pattern{n}" for n in range(1, 13)], [f"qpf{n}" for n in range(1, 8)], [f"snowsum{n}" for n in range(1, 8)], ["depth", "swe", "melt"], [k for k in MAPS if k.startswith(("alert", "winter_alerts"))]] + [[f"jet{n}", f"jetna{n}"] for n in range(1, 8)] + [[f"tv{n}", f"tva{n}"] for n in range(1, 8)] + [[f"{k}{n}" for n in range(1, 8)] for k in ("high", "low", "dep")]
     jobs = groups + [[k] for k in MAPS if not any(k in g for g in groups)]
     if o.only:
         jobs = [[k] for k in MAPS if k.startswith(o.only)]; st["only"] = o.only

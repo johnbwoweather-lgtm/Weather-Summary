@@ -63,7 +63,7 @@ def wind_lines(m, slp):
             for q in (np.arange(max(int(s[-1] // (2.6e6 * u)), 1)) + .5) * 2.6e6 * u if s[-1] > 1.3e6 * u else []:
                 q = min(q + (s[-1] / n) / 2 if n % 2 else q, s[-1] * .97); c = at(q)
                 if x0 + 1.2e5 * u < c[0] < x1 - 1.2e5 * u and y0 + 8e4 * u < c[1] < y1 - 8e4 * u and all(np.hypot(*(c - e)) > 3e5 * u for e in taken):
-                    taken.append(c); m.ax.text(*c, f"{lev:.0f}", fontsize=10, weight="bold", color=ink, ha="center", va="center", path_effects=[pe.withStroke(linewidth=4, foreground="white")], zorder=8.5)
+                    taken.append(c); m.numbers = getattr(m, "numbers", []) + [(c, m.ax.text(*c, f"{lev:.0f}", fontsize=10, weight="bold", color=ink, ha="center", va="center", path_effects=[pe.withStroke(linewidth=4, foreground="white")], zorder=18))]
     m.ax.set_xlim(x0, x1); m.ax.set_ylim(y0, y1)
 
 
@@ -75,6 +75,7 @@ def layers(m):
 
 def letter(m, ch, x, y):
     """Raised H or L."""
+    m.letters = getattr(m, "letters", []) + [(x, y)]
     tp = TextPath((0, 0), ch, size=1, prop=FontProperties(family="Inter", weight=900)); b = tp.get_extents(); u = (m.ext[2] - m.ext[0]) / 5.95e6; size = 1.95e5 * u / b.height
     top, mid, side = ("#7dbcff", "#1554d6", "#06225f") if ch == "H" else ("#ff8a80", "#d8140f", "#5e0503")
     at = lambda ox, oy: Affine2D().translate(-b.x0 - b.width / 2, -b.y0 - b.height / 2).scale(size).translate(x + ox, y + oy) + m.ax.transData
@@ -85,6 +86,14 @@ def letter(m, ch, x, y):
     w, h = b.width * size / 2, b.height * size / 2
     im = m.ax.imshow(np.linspace(0, 1, 64)[:, None], extent=(x - w, x + w, y - h, y + h), cmap=LinearSegmentedColormap.from_list("f", [top, mid, mid]), aspect="auto", zorder=22, origin="upper")
     im.set_clip_path(tp, at(0, 0)); m.ax.set_xlim(m.ext[0], m.ext[2]); m.ax.set_ylim(m.ext[1], m.ext[3])
+
+
+def clear_numbers(m):
+    """Hide any pressure number that an H or L would partly cover."""
+    u = (m.ext[2] - m.ext[0]) / 5.95e6
+    for c, t in getattr(m, "numbers", []):
+        if any(abs(c[0] - x) < 2.1e5 * u and abs(c[1] - y) < 1.8e5 * u for x, y in getattr(m, "letters", [])):
+            t.set_visible(False)
 
 
 def legend(m, hour, fronts, lines=False):
