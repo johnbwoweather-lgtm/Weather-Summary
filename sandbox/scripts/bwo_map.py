@@ -142,13 +142,15 @@ def season(s):
     return f"{n[i % 12]} – {n[(i + 2) % 12]} {m.group(2)}" if i >= 0 else s
 
 
-def strong_areas(m, fs, temp, winter_half, least=50):
-    """Name each sizable area where the odds reach 50% or more: Cold/Mild or Dry/Wet (Cool/Warm from April to October)."""
+def strong_areas(m, fs, temp, winter_half):
+    """Name each sizable area with odds of 50% or more: Cold/Mild or Dry/Wet (Cool/Warm from April to October).
+    If one side never reaches 50%, a very large 40% area is named instead."""
     from shapely.ops import polylabel, unary_union
     from basemap import project
     words = {("a", 1): ("Mild" if winter_half else "Warm", "#a3220f"), ("b", 1): ("Cold" if winter_half else "Cool", "#0f4c97"), ("a", 0): ("Wet", "#0f6b33"), ("b", 0): ("Dry", "#7a4b12")}
     for side in "ab":
-        by = {}
+        by = {}; top = max([float(f["properties"].get("prob") or 0) for f in fs if str(f["properties"].get("cat", "")).lower().startswith("above" if side == "a" else "below") and project(shape(f["geometry"])).buffer(0).intersects(m.land)], default=0)
+        least = 50 if top >= 49.5 else 40; small = 1.2e11 if least == 50 else 4e11
         for f in fs:
             pr = float(f["properties"].get("prob") or 0)
             if str(f["properties"].get("cat", "")).lower().startswith("above" if side == "a" else "below") and pr >= least - .5:
@@ -158,7 +160,7 @@ def strong_areas(m, fs, temp, winter_half, least=50):
             continue
         levels = sorted(by); area = unary_union([g.buffer(2000) for v in by.values() for g in v])
         for part in getattr(area, "geoms", [area]):
-            if part.area < (1.2e11 if not m.region else .06 * m.land.area):
+            if part.area < (small if not m.region else .06 * m.land.area):
                 continue
             # center the word on the strongest level that is big enough to hold it
             for lv in levels[::-1]:
