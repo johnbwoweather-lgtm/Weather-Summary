@@ -49,18 +49,19 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-inter tesseract-ocr && pip install -q matplotlib numpy pyproj shapely eccodes netCDF4 scipy
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-inter tesseract-ocr && pip install -q matplotlib numpy pyproj shapely eccodes netCDF4 scipy pyshp
+      - run: git clone -q --depth 1 -b sandbox-maps "https://github.com/$GITHUB_REPOSITORY" old || mkdir -p old
       - id: draw
         name: Draw the maps
         continue-on-error: true
         env:
+          BWO_OLD: old
           ONLY: ${{ inputs.only || needs.gate.outputs.only }}
         run: python sandbox/scripts/bwo_map.py all -o out ${ONLY:+--only "$ONLY"}
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git clone -q --depth 1 -b sandbox-maps "https://github.com/$GITHUB_REPOSITORY" old || mkdir -p old
           python sandbox/publish.py out old
           cd out && git init -q -b sandbox-maps && git add -A
           git -c user.name="BWO Weather Bot" -c user.email="johnbwoweather-lgtm@users.noreply.github.com" commit -q -m "Sandbox maps $(TZ=America/Chicago date '+%F %H:%M CT')"

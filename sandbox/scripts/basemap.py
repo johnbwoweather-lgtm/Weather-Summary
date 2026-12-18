@@ -22,6 +22,9 @@ plt.rcParams["font.family"] = ["Inter", "DejaVu Sans"]
 NAVY, TEAL, INK, MUTED = "#0d4280", "#009fbf", "#1f2d3d", "#5a6b80"
 LAND, LINE, RULE = "#f1f4f7", "#8795a6", "#d6dee8"
 T = Transformer.from_crs("EPSG:4326", "EPSG:5070", always_xy=True)
+NA_CRS = "+proj=laea +lat_0=44 +lon_0=-100 +R=6371200"      # North America view
+T_NA = Transformer.from_crs("EPSG:4326", NA_CRS, always_xy=True)
+NA_LAND = "840 124 484 304 192 214 332 388 630 044 084 320 340 222 558 188 591 170 862".split()
 FIPS = {"01":"AL","04":"AZ","05":"AR","06":"CA","08":"CO","09":"CT","10":"DE","11":"DC","12":"FL","13":"GA","16":"ID","17":"IL","18":"IN",
  "19":"IA","20":"KS","21":"KY","22":"LA","23":"ME","24":"MD","25":"MA","26":"MI","27":"MN","28":"MS","29":"MO","30":"MT","31":"NE","32":"NV",
  "33":"NH","34":"NJ","35":"NM","36":"NY","37":"NC","38":"ND","39":"OH","40":"OK","41":"OR","42":"PA","44":"RI","45":"SC","46":"SD","47":"TN",
@@ -44,8 +47,8 @@ CITIES = [("Seattle",47.61,-122.33),("Spokane",47.66,-117.43),("Portland",45.52,
  ("Green Bay",44.51,-88.01),("Minneapolis",44.98,-93.27),("Duluth",46.79,-92.1),("Des Moines",41.59,-93.62)]
 
 
-def _topo(name):
-    t = json.load(open(os.path.join(HERE, "data", "counties-10m.json")))
+def _topo(name, file="counties-10m.json", keep=None):
+    t = json.load(open(os.path.join(HERE, "data", file)))
     (sx, sy), (tx, ty) = t["transform"]["scale"], t["transform"]["translate"]
     arcs = []
     for a in t["arcs"]:
@@ -59,17 +62,17 @@ def _topo(name):
             out += pts if not out else pts[1:]
         return out
     for g in t["objects"][name]["geometries"]:
-        fid = str(g["id"]).zfill(2)
-        if fid[:2] not in FIPS or not g.get("arcs"):
+        fid = str(g.get("id", "")).zfill(2)
+        if (fid not in keep if keep else fid[:2] not in FIPS) or not g.get("arcs"):
             continue
         polys = [g["arcs"]] if g["type"] == "Polygon" else g["arcs"]
         rings = [[r for r in map(ring, p) if len(r) >= 4] for p in polys]
         yield fid, shape({"type": "MultiPolygon", "coordinates": [p for p in rings if p]}).buffer(0)
 
 
-def project(geom):
+def project(geom, tr=T):
     from shapely.ops import transform
-    return transform(lambda x, y, z=None: T.transform(x, y), geom)
+    return transform(lambda x, y, z=None: tr.transform(x, y), geom)
 
 
 def geom_path(geom):
@@ -86,10 +89,13 @@ def geom_path(geom):
 class Map:
     """One 16:9 page. Draw data with fill()/contour()/points(), then legend() and save()."""
 
-    def __init__(self, title, subtitle, region=None, sample=False):
+    def __init__(self, title, subtitle, region=None, sample=False, na=False):
         self.fig = plt.figure(figsize=(16, 9), facecolor="white")
         self.region = None
-        states = {FIPS[f]: project(g) for f, g in _topo("states")}
+        tr = T_NA if na else T
+        states = {FIPS[f]: project(g, tr) for f, g in _topo("states")}
+        if na:
+            region = None; lands = [project(g, tr) for _, g in _topo("countries", "countries-50m.json", NA_LAND)]
         if region:
             codes = REGIONS.get(region.lower(), region.upper().replace(",", " ")).split()
             bad = [c for c in codes if c not in states]
@@ -97,7 +103,7 @@ class Map:
                 raise SystemExit(f"Unknown region or state: {' '.join(bad)}. Use state codes (KS or 'KS OK') or one of: {', '.join(REGIONS)}")
             self.region = codes
         show = {k: v for k, v in states.items() if not self.region or k in self.region}
-        self.states, self.land = show, unary_union(list(show.values()))
+        self.states, self.land = show, unary_union(lands if na else list(show.values()))
         # page furniture
         f = self.fig
         f.patches.append(Rectangle((0, 0.985), 1, 0.015, transform=f.transFigure, facecolor=NAVY))
@@ -116,6 +122,8 @@ class Map:
             d = ((y1 - y0) * want - (x1 - x0)) / 2; x0 -= d; x1 += d
         else:
             d = ((x1 - x0) / want - (y1 - y0)) / 2; y0 -= d; y1 += d
+        if na:
+            x0, x1, y0, y1 = -5.4e6, 5.4e6, -3.35e6, -3.35e6 + 10.8e6 / want
         ax.set_xlim(x0, x1); ax.set_ylim(y0, y1); self.ext = (x0, y0, x1, y1)
         self.clip = PathPatch(geom_path(self.land), transform=ax.transData, facecolor=LAND, edgecolor="none", zorder=1)
         ax.add_patch(self.clip)
@@ -125,7 +133,10 @@ class Map:
                 if fid[:2] in want_ids:
                     ax.add_patch(PathPatch(geom_path(project(g)), facecolor="none", edgecolor="#aab6c3", lw=0.35, zorder=5))
         for g in show.values():
-            ax.add_patch(PathPatch(geom_path(g), facecolor="none", edgecolor="#4c5b6c", lw=0.8, zorder=6))
+            ax.add_patch(PathPatch(geom_path(g), facecolor="none", edgecolor="#4c5b6c", lw=0.55 if na else 0.8, zorder=6))
+        if na:
+            for g in lands:
+                ax.add_patch(PathPatch(geom_path(g), facecolor="none", edgecolor="#4c5b6c", lw=0.9, zorder=6))
         if self.region:
             self._cities()
         if sample:

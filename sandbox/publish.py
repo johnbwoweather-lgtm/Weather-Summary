@@ -20,14 +20,16 @@ if st.get("only"):
     st["maps"] = {k: st["maps"][k] for k in [*st["order"], *st["maps"]] if k in st["maps"]}
 
 # Animated loops. Made from the maps drawn in this run; otherwise the previous loop is kept.
-LOOPS = [("loop_jet", "Jet Stream", "Jet stream, 7-day loop", [f"jet{n}" for n in range(1, 8)])]
+LOOPS = [("loop_jet", "Jet Stream", "U.S. jet stream, 7-day loop", "Build U.S. loop", [f"jet{n}" for n in range(1, 8)]),
+         ("loop_jetna", "Jet Stream", "North America jet stream, 7-day loop", "Build North America loop", [f"jetna{n}" for n in range(1, 8)])]
+st["columns"] = {"Jet Stream": 2}          # U.S. on the left, North America on the right
 old_loops = {}
 try:
     old_loops = {x["key"]: x for x in json.load(open(f"{old}/status.json")).get("loops", [])}
 except Exception:
     pass
 st["loops"] = []
-for key, section, title, frames in LOOPS:
+for key, section, title, button, frames in LOOPS:
     if all(st["maps"].get(k, {}).get("ok") for k in frames) and not st.get("only"):
         from PIL import Image
         ims = [Image.open(f"{new}/{k}.png").convert("RGB").resize((1280, 720), Image.LANCZOS) for k in frames]
@@ -37,7 +39,7 @@ for key, section, title, frames in LOOPS:
         pal = sheet.quantize(200, method=Image.MEDIANCUT)
         ims = [im.quantize(palette=pal, dither=Image.NONE) for im in ims]
         ims[0].save(f"{new}/{key}.gif", save_all=True, append_images=ims[1:], duration=[1200] * (len(ims) - 1) + [2600], loop=0, disposal=1)
-        st["loops"].append({"key": key, "section": section, "title": title, "frames": frames, "updated": st["built"]})
+        st["loops"].append({"key": key, "section": section, "title": title, "button": button, "frames": frames, "updated": st["built"]})
     elif key in old_loops and os.path.exists(f"{old}/{key}.gif"):
         shutil.copy(f"{old}/{key}.gif", f"{new}/{key}.gif"); st["loops"].append(old_loops[key])
 
