@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SDC Weather Impact image</title>
+<meta name="claude:search" content="Editable weekly weather impact table for seven SDC data center sites, Dec 20 – 26, 2026, with National Weather Service alerts and flags. Type in any cell, set its color to Minor, Moderate or Significant, and save the table as a PNG image.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10161d);--ink:light-dark(#14212e,#e8eef4);--muted:light-dark(#52606d,#a9b6c3);--line:light-dark(#c4ced8,#3a4754);--blue:#0b6fc2}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Open Sans",Arial,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:16px}
+.scroll{overflow-x:auto}
+button{font:600 15px "Open Sans",Arial,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+button:focus-visible,[contenteditable]:focus{outline:3px solid #0b6fc2;outline-offset:-2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.bar .save{background:var(--blue);border-color:var(--blue);color:#fff;margin-left:auto}
+.bar .save:disabled{opacity:.6}
+.lv{color:#000!important}
+.msg{margin:0 0 10px;color:var(--muted);font-size:14px;min-height:1.5em}
+table{border-collapse:collapse;width:100%;min-width:900px;table-layout:fixed;background:#fff;color:#111;font-size:14px;margin-bottom:22px}
+th,td{border:1px solid #cfd6dd;padding:8px;text-align:left;vertical-align:middle;white-space:pre-wrap;overflow-wrap:anywhere;height:44px}
+th{background:#c1e4ff;font-weight:600}
+h1,h2{color:light-dark(#0b6fc2,#6bb8f5);line-height:1.1;margin:4px 0}
+h1{font-size:32px}h2{font-size:21px;margin-bottom:8px}
+.sub,.foot{color:var(--muted);font-size:14px;margin:0 0 12px}
+</style>
+<div class="bar" role="toolbar" aria-label="Table tools">
+<button class="lv" data-l="1" style="background:#7ed957">Minor</button>
+<button class="lv" data-l="2" style="background:#ffb65c">Moderate</button>
+<button class="lv" data-l="3" style="background:#ff6b78">Significant</button>
+<button data-l="">Auto color</button>
+<button id="reset">Reset</button>
+<button id="save" class="save" hidden>Save as image</button>
+</div>
+<p class="msg" id="msg" role="status">Click a cell to edit it, then pick a color if you want to change it.</p>
+<h1>SDC Weather Impact</h1>
+<p class="sub" id="sub" contenteditable="plaintext-only" aria-label="Date line"></p>
+<div class="scroll"><table id="grid"></table></div>
+<h2>NWS alerts and flags</h2>
+<div class="scroll"><table id="alerts"></table></div>
+<p class="foot" id="foot"></p>
+</main>
+<script>
+{
+const DAYS=['Sunday\nDec 20','Monday\nDec 21','Tuesday\nDec 22','Wednesday\nDec 23','Thursday\nDec 24','Friday\nDec 25','Saturday\nDec 26'];
+const SITES=['IGE Seattle','IGC Columbia','IGQ Quincy','SDC Umatilla','IGA Ashburn','IGM Manhattan','SDC Austin'];
+const AH=['NWS alert in effect','Until','Forecast flags and notes'];
+const FOOT='G = peak gust in mph, shown at 30+. Snow is shown at 1 in. or more. Rain means a 50%+ chance, and at least 0.10 in. where NWS gives an amount.';
+const KEYS=[['Significant',3],['Moderate',2],['Minor',1]];
+const COL={1:'#7ed957',2:'#ffb65c',3:'#ff6b78',0:'#dde2e7'};
+const START={
+ sub:'Dec 20 – 26, 2026. NWS forecast and alerts as of Sat, Dec 19, 10:56 AM CT.',
+ grid:[
+  ['Rain','','','Rain','Rain','Rain','Rain'],
+  ['Winter Storm Watch\nSnow 7 in','','','','Snow 1.3 in','',''],
+  ['Snow 3.7 in','','','','','',''],
+  ['Rain','G30','','','','',''],
+  ['','','','Rain','Rain, G33','Rain',''],
+  ['','','','Rain, G32','Rain, G41','Rain',''],
+  ['','','','','','','']],
+ lv:{},
+ al:[
+  ['None','','No NWS flag. Open-Meteo has 44 mph gusts and 7.7 in. of snow Sunday (NWS: 21 mph, no snow)'],
+  ['Winter Storm Watch','Sun, Dec 20, 10 PM PT','Watch-level snow: 7.0 in. Sunday (Open-Meteo: 5.8 in.)'],
+  ['None','','Advisory-level snow: 3.7 in. Sunday. Open-Meteo also has a 7°F low Tuesday (NWS: 15°F)'],
+  ['None','','No NWS flag. Open-Meteo gusts: 51 mph Sunday, 57 mph Monday (NWS: 20 and 30 mph)'],
+  ['None','','No NWS flag. Open-Meteo has 37 mph gusts Wednesday (NWS: 26 mph)'],
+  ['None','','Advisory-level gusts: 41 mph Thursday (Open-Meteo: 50 mph)'],
+  ['None','','No NWS flag. Open-Meteo has 38 mph gusts Saturday (NWS: 15 mph)']]};
+const KEY='sdc-impact-2026-12-20', $=id=>document.getElementById(id), copy=o=>JSON.parse(JSON.stringify(o));
+let S=copy(START), sel=null, dl=null;
+try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&v.grid&&v.al)S=v}catch(e){}
+const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const word=t=>/warning/i.test(t)?3:/watch|advisory/i.test(t)?2:0;
+const level=(r,c)=>S.lv[r+','+c]||word(S.grid[r][c])||(/^tbd$/i.test(S.grid[r][c])?0:1);
+
+function cell(tag,text,edit){const e=document.createElement(tag);e.textContent=text;if(edit){e.contentEditable='plaintext-only';e.tabIndex=0}return e}
+function draw(){
+ $('sub').textContent=S.sub;$('foot').textContent=FOOT;
+ const g=$('grid'),a=$('alerts');g.textContent='';a.textContent='';
+ let tr=g.insertRow();['Location',...DAYS].forEach(t=>tr.append(cell('th',t)));
+ SITES.forEach((s,r)=>{tr=g.insertRow();tr.append(cell('th',s));S.grid[r].forEach((t,c)=>{const e=cell('td',t,1);e.dataset.r=r;e.dataset.c=c;e.style.background=COL[level(r,c)];e.setAttribute('aria-label',s+', '+DAYS[c].replace('\n',' '));tr.append(e)})});
+ tr=a.insertRow();['Location',...AH].forEach((t,i)=>{const h=cell('th',t);h.style.width=['13%','20%','20%','47%'][i];tr.append(h)});
+ SITES.forEach((s,r)=>{tr=a.insertRow();tr.append(cell('th',s));S.al[r].forEach((t,c)=>{const e=cell('td',t,1);e.dataset.r=r;e.dataset.a=c;if(!c&&word(t))e.style.background=COL[word(t)];e.setAttribute('aria-label',s+', '+AH[c]);tr.append(e)})});
+}
+const val=e=>e.innerText.replace(/\n$/,'').trim();
+document.addEventListener('input',ev=>{const e=ev.target,d=e.dataset;
+ if(e.id==='sub')S.sub=val(e);
+ else if(d.c!=null){S.grid[d.r][d.c]=val(e);e.style.background=COL[level(+d.r,+d.c)]}
+ else if(d.a!=null){S.al[d.r][d.a]=val(e);if(d.a==='0')e.style.background=word(val(e))?COL[word(val(e))]:''}
+ else return;keep()});
+document.addEventListener('focusin',e=>{if(e.target.dataset.c!=null)sel=[+e.target.dataset.r,+e.target.dataset.c]});
+// Cells copied from the Sheet paste as a block, starting at the selected cell.
+function tsv(t){const R=[[]];let v='',q=false;t=t.replace(/\r/g,'');for(let i=0;i<t.length;i++){const k=t[i];if(q){if(k==='"'){if(t[i+1]==='"'){v+='"';i++}else q=false}else v+=k}else if(k==='"'&&v==='')q=true;else if(k==='\t'){R.at(-1).push(v);v=''}else if(k==='\n'){R.at(-1).push(v);v='';R.push([])}else v+=k}R.at(-1).push(v);if(R.length>1&&R.at(-1).length===1&&!R.at(-1)[0])R.pop();return R}
+$('grid').addEventListener('paste',ev=>{const t=ev.clipboardData.getData('text/plain'),d=ev.target.closest('td')?.dataset;if(!d||!t.includes('\t'))return;ev.preventDefault();
+ tsv(t).forEach((row,i)=>row.forEach((v,j)=>{const r=+d.r+i,c=+d.c+j;if(r<7&&c<7){S.grid[r][c]=v.trim();delete S.lv[r+','+c]}}));keep();draw()});
+document.querySelectorAll('[data-l]').forEach(b=>{b.onmousedown=e=>e.preventDefault();b.onclick=()=>{
+ if(!sel){$('msg').textContent='Click a day cell first, then pick its color.';return}
+ const k=sel.join();b.dataset.l?S.lv[k]=+b.dataset.l:delete S.lv[k];keep();
+ $('grid').querySelector(`td[data-r="${sel[0]}"][data-c="${sel[1]}"]`).style.background=COL[level(...sel)];
+ $('msg').textContent=SITES[sel[0]]+', '+DAYS[sel[1]].split('\n')[0]+': '+(b.dataset.l?b.textContent:'automatic color')+'.'}});
+let armed=0;$('reset').onclick=()=>{if(Date.now()-armed>5000){armed=Date.now();$('msg').textContent='Press Reset again to discard your edits.';return}armed=0;S=copy(START);keep();draw();$('msg').textContent='Back to the original forecast.'};
+
+function picture(){
+ const W=1400,P=32,k=2,cv=document.createElement('canvas'),x=cv.getContext('2d'),F='"Open Sans",Arial,sans-serif';
+ const lines=(t,w)=>String(t).split('\n').flatMap(p=>{const o=[];let l='';p.split(' ').forEach(z=>{const n=l?l+' '+z:z;if(l&&x.measureText(n).width>w){o.push(l);l=z}else l=n});o.push(l);return o});
+ const run=paint=>{let y=P;
+  const text=(t,size,bold,color,w=W-2*P)=>{x.font=(bold?'700 ':'400 ')+size+'px '+F;const L=lines(t,w);L.forEach(l=>{if(paint){x.fillStyle=color;x.textBaseline='alphabetic';x.fillText(l,P,y+size)}y+=size*1.35})};
+  const row=(cells,ws)=>{const L=cells.map((c,i)=>{x.font=(c.b?'700 ':'400 ')+'17px '+F;return lines(c.t,ws[i]-20)});const h=Math.max(52,Math.max(...L.map(l=>l.length))*23+18);let X=P;
+   cells.forEach((c,i)=>{if(paint){x.fillStyle=c.f||'#fff';x.fillRect(X,y,ws[i],h);x.strokeStyle='#cfd6dd';x.lineWidth=1;x.strokeRect(X,y,ws[i],h);x.fillStyle='#111';x.font=(c.b?'700 ':'400 ')+'17px '+F;x.textBaseline='middle';L[i].forEach((l,n)=>x.fillText(l,X+10,y+h/2+(n-(L[i].length-1)/2)*23))}X+=ws[i]});y+=h};
+  const H=t=>({t,f:'#c1e4ff',b:1}),T=W-2*P;
+  text('SDC Weather Impact',38,1,'#0b6fc2');text(S.sub,17,0,'#52606d');y+=14;
+  const ws=[168,...Array(7).fill((T-168)/7)];
+  row(['Location',...DAYS].map(H),ws);SITES.forEach((s,r)=>row([H(s),...S.grid[r].map((t,c)=>({t,f:COL[level(r,c)]}))],ws));
+  y+=14;row(KEYS.map(([t,l])=>({t,f:COL[l]})),[150,150,150]);y+=24;
+  text('NWS alerts and flags',24,1,'#0b6fc2');y+=8;
+  const as=[168,240,260,T-668];row(['Location',...AH].map(H),as);
+  SITES.forEach((s,r)=>row([H(s),...S.al[r].map((t,c)=>({t,f:!c&&word(t)?COL[word(t)]:'#fff'}))],as));
+  y+=12;text(FOOT,15,0,'#52606d');return y+P-8};
+ const h=Math.ceil(run(false));cv.width=W*k;cv.height=h*k;x.scale(k,k);x.fillStyle='#fff';x.fillRect(0,0,W,h);run(true);return cv}
+window.sdcPicture=picture;
+$('save').onclick=async()=>{const b=$('save');b.disabled=true;$('msg').textContent='Making the image…';
+ try{const blob=await new Promise(r=>picture().toBlob(r,'image/png'));const d=new Date(),n=v=>String(v).padStart(2,'0');
+  await dl.save({filename:`SDC Weather Impact ${d.getFullYear()}-${n(d.getMonth()+1)}-${n(d.getDate())}.png`,data:blob});$('msg').textContent='Image saved.'}
+ catch(e){const c=e&&e.code;$('msg').textContent=c==='declined'?'Save canceled.':c==='rate_limited'?'A save is already in progress. Try again in a moment.':'The image could not be saved here. Try opening this page in a browser.'}
+ b.disabled=false};
+draw();
+// Outside claude.ai (the copy on the website) the browser downloads the file itself.
+if(!(window.claude&&window.claude.use)){document.documentElement.dataset.theme='light';dl={save:async({filename,data})=>{const l=document.createElement('a');l.href=URL.createObjectURL(data);l.download=filename;document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(l.href),60000)}};$('save').hidden=false}
+else window.claude.use('downloads').then(d=>{dl=d;if(d)$('save').hidden=false;else $('msg').textContent='Saving images isn’t available in this view. Open the page on claude.ai in a browser.'}).catch(()=>{});
+}
+</script>
+</body>
+</html>
