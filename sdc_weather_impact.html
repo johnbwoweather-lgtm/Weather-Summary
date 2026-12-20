@@ -50,31 +50,13 @@ h1{font-size:32px}h2{font-size:21px;margin-bottom:8px}
 </main>
 <script>
 {
-const DAYS=['Sunday\nDec 20','Monday\nDec 21','Tuesday\nDec 22','Wednesday\nDec 23','Thursday\nDec 24','Friday\nDec 25','Saturday\nDec 26'];
+const DAYS=["Sunday\nDec 20", "Monday\nDec 21", "Tuesday\nDec 22", "Wednesday\nDec 23", "Thursday\nDec 24", "Friday\nDec 25", "Saturday\nDec 26"];
 const SITES=['IGE Seattle','IGC Columbia','IGQ Quincy','SDC Umatilla','IGA Ashburn','IGM Manhattan','SDC Austin'];
 const AH=['NWS alert in effect','Until','Forecast flags and notes'];
 const FOOT='G = peak gust in mph, shown at 30+. Snow is shown at 1 in. or more. Rain means a 50%+ chance, and at least 0.10 in. where NWS gives an amount.';
 const KEYS=[['Significant',3],['Moderate',2],['Minor',1]];
 const COL={1:'#7ed957',2:'#ffb65c',3:'#ff6b78',0:'#dde2e7'};
-const START={
- sub:'Dec 20 – 26, 2026. NWS forecast and alerts as of Sat, Dec 19, 10:56 AM CT.',
- grid:[
-  ['Rain','','','Rain','Rain','Rain','Rain'],
-  ['Winter Storm Watch\nSnow 7 in','','','','Snow 1.3 in','',''],
-  ['Snow 3.7 in','','','','','',''],
-  ['Rain','G30','','','','',''],
-  ['','','','Rain','Rain, G33','Rain',''],
-  ['','','','Rain, G32','Rain, G41','Rain',''],
-  ['','','','','','','']],
- lv:{},
- al:[
-  ['None','','No NWS flag. Open-Meteo has 44 mph gusts and 7.7 in. of snow Sunday (NWS: 21 mph, no snow)'],
-  ['Winter Storm Watch','Sun, Dec 20, 10 PM PT','Watch-level snow: 7.0 in. Sunday (Open-Meteo: 5.8 in.)'],
-  ['None','','Advisory-level snow: 3.7 in. Sunday. Open-Meteo also has a 7°F low Tuesday (NWS: 15°F)'],
-  ['None','','No NWS flag. Open-Meteo gusts: 51 mph Sunday, 57 mph Monday (NWS: 20 and 30 mph)'],
-  ['None','','No NWS flag. Open-Meteo has 37 mph gusts Wednesday (NWS: 26 mph)'],
-  ['None','','Advisory-level gusts: 41 mph Thursday (Open-Meteo: 50 mph)'],
-  ['None','','No NWS flag. Open-Meteo has 38 mph gusts Saturday (NWS: 15 mph)']]};
+const START={"sub": "Dec 20 – 26, 2026. NWS forecast and alerts as of Sun, Dec 20, 7 AM CT.", "grid": [["Rain", "", "", "Rain", "Rain", "", "Rain"], ["Winter Storm Warning\nSnow 6.9 in", "", "", "", "Snow 1.8 in", "", "Snow 1.9 in"], ["Winter Weather Advisory\nSnow 4.6 in", "Winter Weather Advisory", "", "", "Snow 1.2 in", "", "Snow 1 in"], ["Special Weather Statement\nRain", "G31", "", "", "", "", ""], ["", "", "", "", "Rain", "G30", ""], ["", "", "", "G36", "Rain, G38", "G32", ""], ["", "", "", "G31", "", "", ""]], "lv": {}, "al": [["None", "", "No NWS flag. Open-Meteo has 44 mph gusts Sunday (NWS: 23 mph). Open-Meteo has 7.6 in. snow Sunday (NWS: 0.0 in.)."], ["Winter Storm Warning", "Mon, Dec 21, 12 AM PT", "Open-Meteo has 42 mph gusts Monday (NWS: 23 mph). Watch-level snow: 6.9 in. Sunday (Open-Meteo: 4.3 in.). Open-Meteo has 10°F low Wednesday (NWS: 16°F)."], ["Winter Weather Advisory", "Mon, Dec 21, 6 AM PT", "Advisory-level snow: 4.6 in. Sunday (Open-Meteo: 3.8 in.). Open-Meteo has 6°F low Wednesday (NWS: 12°F)."], ["Special Weather Statement", "Sun, Dec 20, 8 AM PT", "No NWS flag. Open-Meteo has 49 mph gusts Monday (NWS: 31 mph)."], ["None", "", "No NWS flag. Open-Meteo has 48 mph gusts Thursday (NWS: 29 mph). Open-Meteo has 1.3 in. rain Thursday (NWS: 0.0 in.)."], ["None", "", "Advisory-level gusts: 38 mph Thursday (Open-Meteo: 65 mph). Open-Meteo has 1.6 in. rain Thursday (NWS: 0.0 in.)."], ["None", "", "No NWS flag. Open-Meteo has 40 mph gusts Wednesday (NWS: 31 mph)."]]};
 const KEY='sdc-impact-2026-12-20', $=id=>document.getElementById(id), copy=o=>JSON.parse(JSON.stringify(o));
 let S=copy(START), sel=null, dl=null;
 try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&v.grid&&v.al)S=v}catch(e){}
