@@ -186,6 +186,46 @@ class Map:
         if self.ext[0] < x < self.ext[2] and self.ext[1] < y < self.ext[3]:
             self.ax.text(x, y, s, **{"fontsize": 13, "weight": "bold", "ha": "center", "va": "center", "color": INK, "path_effects": self._halo(3.5), "zorder": 12, **k})
 
+    def callouts(self, items, lon, lat, covered, fontsize=11):
+        """City labels kept off the colored data. Each goes to the nearest open spot, with a thin line back to its dot.
+        items: [(text, lon, lat)], most important first; covered: True where the grid is colored in."""
+        from scipy.ndimage import uniform_filter
+        from scipy.spatial import cKDTree
+        from shapely import contains_xy
+        x0, y0, x1, y1 = self.ext; c = (x1 - x0) / 600                     # placement grid: 600 cells across the map
+        gx, gy = np.arange(x0 + c / 2, x1, c), np.arange(y0 + c / 2, y1, c); X, Y = np.meshgrid(gx, gy)
+        cell = lambda x, y: (np.clip(((np.asarray(y) - y0) / c).astype(int), 0, len(gy) - 1), np.clip(((np.asarray(x) - x0) / c).astype(int), 0, len(gx) - 1))
+        px, py = T.transform(lon, lat); ok = np.isfinite(px) & np.isfinite(py)
+        _, near = cKDTree(np.column_stack([px[ok], py[ok]])).query(np.column_stack([X.ravel(), Y.ravel()]))
+        data = (covered[ok][near].reshape(X.shape) & contains_xy(self.land, X, Y)).astype(float)
+        lines = np.zeros_like(data)
+        for g in self.states.values():
+            b = g.boundary; q = [b.interpolate(d) for d in np.arange(0, b.length, c)]
+            lines[cell([k.x for k in q], [k.y for k in q])] = 1
+        pts = [(s, *T.transform(lo, la)) for s, lo, la in items]
+        taken = np.zeros_like(data); r = self.fig.canvas.get_renderer(); inv = self.ax.transData.inverted()
+        for _, x, y in pts:
+            taken[(abs(X - x) < 1.5 * c) & (abs(Y - y) < 1.5 * c)] = 1
+        for s, x, y in pts:
+            t = self.ax.text(x, y, s, fontsize=fontsize, weight="bold", ha="center", va="center", color=INK, path_effects=self._halo(3.5), zorder=12)
+            (a0, b0), (a1, b1) = inv.transform(t.get_window_extent(r)); w, h = (a1 - a0) / 2, (b1 - b0) / 2
+            size = (int(2 * h / c) + 4, int(2 * w / c) + 4)
+            share = lambda k: uniform_filter(k, size, mode="constant")
+            gap = np.hypot(np.maximum(abs(X - x) - w, 0), np.maximum(abs(Y - y) - h, 0)) / c      # cells from the dot to the label's edge
+            cost = gap + 400 * share(data) + 60 * share(lines)
+            cost[(share(taken) > 1e-6) | (X - w < x0 + c) | (X + w > x1 - c) | (Y - h < y0 + c) | (Y + h > y1 - c) | (gap < 2)] = np.inf
+            for n in np.argsort(cost, axis=None)[:6000]:
+                cx, cy = X.flat[n], Y.flat[n]; ex, ey = np.clip(x, cx - w, cx + w), np.clip(y, cy - h, cy + h)
+                f = np.linspace(0, 1, 120); path = cell(x + (ex - x) * f, y + (ey - y) * f)
+                clear = np.hypot(X[path] - x, Y[path] - y) > 3.5 * c                               # ignore the city's own dot
+                if np.isfinite(cost.flat[n]) and not taken[path][clear].any():
+                    break
+            else:
+                t.remove(); continue                                     # no room anywhere: leave this city off
+            t.set_position((cx, cy)); taken[(abs(X - cx) < w + c) & (abs(Y - cy) < h + c)] = 1; taken[path] = 1
+            self.ax.plot([x, ex], [y, ey], color=INK, lw=.9, zorder=11, path_effects=self._halo(2.2))
+            self.ax.plot(x, y, "o", ms=4.5, color=INK, mec="white", mew=.7, zorder=13)
+
     def tags(self, items):
         """White labels with colored borders, as on the BWO Daily Weather Hazards map.
         items: [(text, color, projected area)], most important first; each goes in the most open spot of its area."""

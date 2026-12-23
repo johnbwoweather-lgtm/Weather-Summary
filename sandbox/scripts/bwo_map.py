@@ -324,10 +324,10 @@ def read_grib(raw, most=700):
     return ll, out
 
 
-def city_values(m, lon, lat, v, fmt="{:.0f}", least=None, names=False):
+def city_values(m, lon, lat, v, fmt="{:.0f}", least=None, names=False, outside=False):
     """Print the value at cities, skipping any that would crowd or fall below 'least'."""
     from basemap import CITIES, T
-    done, w = [], m.ext[2] - m.ext[0]
+    done, w, out = [], m.ext[2] - m.ext[0], []
     for c, la, lo in CITIES:
         x, y = T.transform(lo, la)
         if any(abs(x - a) < w * (.085 if names else .05) and abs(y - b) < w * .04 for a, b in done) or not m.land.buffer(10000).contains(shape({"type": "Point", "coordinates": (x, y)})):
@@ -335,10 +335,14 @@ def city_values(m, lon, lat, v, fmt="{:.0f}", least=None, names=False):
         i = np.unravel_index(np.nanargmin((lat - la) ** 2 + ((lon - lo) * np.cos(np.radians(la))) ** 2), lat.shape)
         if np.isfinite(v[i]) and abs(lat[i] - la) < .15 and abs(lon[i] - lo) < .25 and (least is None or v[i] >= least):
             done.append((x, y))
+            if outside and not m.region:
+                out.append((v[i], f"{c} {fmt.format(v[i])}", lo, la)); continue
             if names and not m.region:
                 m.point(lo, la, INK, 4, z=12); m.text(lo, la, f"{c} {fmt.format(v[i])}", fontsize=11, va="bottom")
                 continue
             m.text(lo, la, "0" if (fmt == "{:+.0f}" and abs(v[i]) < .5) or (fmt == "{:+.1f}" and abs(v[i]) < .05) else fmt.format(v[i]), fontsize=13, va="top" if m.region else "center")
+    if out:
+        m.callouts([k[1:] for k in sorted(out, reverse=True)], lon, lat, np.nan_to_num(v) >= least)
 
 
 TEMP_C = ["#3b1a6e", "#5a3a9c", "#6f6bc4", "#4c7fc9", "#5aa3dc", "#8cc7ea", "#bfe2f3", "#d6ecd9", "#b5dba0", "#f7ea9c", "#f9cf6b", "#f3a64a", "#e57436", "#cc4427", "#9c1f1c", "#66101a"]
@@ -643,21 +647,25 @@ def tv_save(m, o, cyc, lines=False):
     m.sites(o.site); m.save(o.out, "NOAA Weather Prediction Center (fronts); NOAA GFS model (precipitation" + (", pressure)" if lines else ")"), stamp(cyc))
 
 
-def amount(o, title, sub, lon, lat, v, levels, colors, unit, source, updated, city=None):
-    """Draw a filled-amount map from a grid."""
+def amount(o, title, sub, lon, lat, v, levels, colors, unit, source, updated, city=None, nws=False):
+    """Draw a filled-amount map from a grid. nws: white where there is none, and city labels kept off the colors."""
     if not np.isfinite(v).any() or np.nanmin(v) < -1 or np.nanmax(v) > levels[-1] * 4:
         raise NoData(f"{title}: values look wrong ({np.nanmin(v):.1f} to {np.nanmax(v):.1f} {unit})")
     m = Map(title, sub, o.region, bool(FIX))
+    if nws:
+        m.clip.set_facecolor("white")
     m.contour(lon, lat, np.where(np.isfinite(v), np.minimum(v, levels[-1] * .999), 0), levels, colors)
     if np.count_nonzero(np.nan_to_num(v) >= levels[0]) < 25:
         m.text(-97, 39.5, "No accumulation of note", fontsize=20, color="#5a6b80")
     if city:
-        city_values(m, lon, lat, v, *city, names=True)
+        city_values(m, lon, lat, v, *city, names=True, outside=nws)
     items = [(f"{levels[i]:g} – {levels[i + 1]:g}" if i + 2 < len(levels) else f"{levels[i]:g}+", c) for i, c in enumerate(colors)]
+    if nws:
+        items = [("0", "white"), (f"< {levels[1]:g}", colors[0])] + items[1:]
     m.legend(unit[0].upper() + unit[1:], items[::-1], o.note); m.sites(o.site); m.save(o.out, source, updated)
 
 
-def total(name, what, levels, colors, scale, unit, how, city=None):
+def total(name, what, levels, colors, scale, unit, how, city=None, nws=False):
     def run(o):
         (lon, lat), gs = grids(name); now = datetime.now(timezone.utc)
         gs = [g for g in gs if now < g[1] <= now + timedelta(hours=72)]
@@ -666,7 +674,7 @@ def total(name, what, levels, colors, scale, unit, how, city=None):
         if gs[-1][1] < now + timedelta(hours=40):
             raise NoData(f"{what}: the file only reaches {stamp(gs[-1][1])}")
         v = (np.nansum if how == "sum" else np.nanmax)(np.stack([g[2] for g in gs]), axis=0) * scale
-        amount(o, what, f"Now through {stamp(gs[-1][1])}", lon, lat, v, levels, colors, unit, "National Weather Service gridded forecast (NDFD)", stamp(max(g[0] for g in gs)), city)
+        amount(o, what, f"Now through {stamp(gs[-1][1])}", lon, lat, v, levels, colors, unit, "National Weather Service gridded forecast (NDFD)", stamp(max(g[0] for g in gs)), city, nws)
     return run
 
 
@@ -1365,6 +1373,9 @@ def custom(o):
     m.save(o.out, s["source"] + ("; areas approximate" if s.get("areas") else ""), s.get("updated"))
 
 
+# color scale of the National Weather Service's National Snowfall Forecast map
+NWS_SNOW_L = [.1, 1, 2, 3, 4, 6, 8, 12, 18, 24, 30, 36, 60]
+NWS_SNOW_C = ["#bdd7e7", "#6baed6", "#3182bd", "#08519c", "#082694", "#ffff96", "#ffc400", "#ff8700", "#db1400", "#9e0000", "#690000", "#360000"]
 SNOW_L, SNOW_C = [.1, 1, 2, 4, 6, 8, 12, 18, 24, 60], ["#e6eef5", "#c5dcee", "#93bfe0", "#5c98cd", "#3470b3", "#24508f", "#5b3a94", "#8c3d99", "#c2578f"]
 SEASON_L = [.1, 2, 6, 12, 24, 36, 60, 100, 150, 400]
 ICE_L, ICE_C = [.01, .1, .25, .5, .75, 1, 3], ["#ead9f2", "#d0a9e0", "#b072c9", "#8e3fae", "#6a1f8a", "#430b5c"]
@@ -1388,7 +1399,7 @@ MAPS = {  # key: (section, title, function)
  "gust3": ("Hazards", "Peak wind gusts", total("ds.wgust.bin", "Peak Wind Gusts", GUST_L, GUST_C, 2.23694, "miles per hour", "max")),
  **{f"qpf{n}": ("Rain", f"Rainfall total, day {n}", accum("rain", n)) for n in range(1, 8)},
  **{f"{k}{n}": ("Rain", f"{t}, {PERIODS[n][2].lower()}", rain_past(n, k == "raind")) for n in PERIODS for k, t in (("rainp", "Precipitation"), ("raind", "Precipitation departure"))},
- "snow3": ("Snow", "Snowfall forecast, next 3 days", total("ds.snow.bin", "Snowfall Forecast, Next 3 Days", SNOW_L, SNOW_C, 39.3701, "inches", "sum", ("{:.1f}", .1))),
+ "snow3": ("Snow", "Snowfall forecast, next 3 days", total("ds.snow.bin", "Snowfall Forecast, Next 3 Days", NWS_SNOW_L, NWS_SNOW_C, 39.3701, "inches", "sum", ("{:.1f}", .1), nws=True)),
  "ice3": ("Snow", "Ice forecast", total("ds.iceaccum.bin", "Ice Accumulation Forecast", ICE_L, ICE_C, .0393701, "inches", "sum")), 
  "sf24": ("Snow", "24-hour snowfall", snowfall("24h")), "sf48": ("Snow", "48-hour snowfall", snowfall("48h")), "sf72": ("Snow", "72-hour snowfall", snowfall("72h")), "sf7d": ("Snow", "7-day snowfall", snowfall_week), "sfseason": ("Snow", "Season snowfall", snowfall("season")),
  "snowdep": ("Snow", "Season snowfall compared with normal", snow_departure), "depth": ("Snow", "Snow depth", snodas(1036, "Snow Depth", DEPTH_L, SNOW_C, .0393701, "inches", ("{:.0f}", .5))),
