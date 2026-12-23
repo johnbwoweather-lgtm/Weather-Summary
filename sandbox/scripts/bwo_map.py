@@ -878,7 +878,7 @@ def snowfall(kind):
         if kind == "season":
             amount(o, "Season Snowfall", f"{datetime.strptime(start, '%Y%m%d%H'):%B %-d} through {stamp(t)}", lon, lat, v, SEASON_L, SNOW_C, "inches", "NOAA NOHRSC National Snowfall Analysis", stamp(t), ("{:.0f}", .5))
         else:
-            h = int(kind[:-1]); amount(o, f"{h}-Hour Snowfall", f"{stamp(t - timedelta(hours=h))} to {stamp(t)}", lon, lat, v, SNOW_L, SNOW_C, "inches", "NOAA NOHRSC National Snowfall Analysis", stamp(t), ("{:.1f}", .1))
+            h = int(kind[:-1]); amount(o, f"{h}-Hour Snowfall", f"{stamp(t - timedelta(hours=h))} to {stamp(t)}", lon, lat, v, NWS_SNOW_L, NWS_SNOW_C, "inches", "NOAA NOHRSC National Snowfall Analysis", stamp(t), ("{:.1f}", .1), nws=True)
     return run
 
 
@@ -903,7 +903,7 @@ def snowfall_week(o):
         tot = v if tot is None else tot + v
     if not 0 <= np.nanmax(tot) < 400:
         raise NoData("7-day snowfall: values look wrong")
-    amount(o, "7-Day Snowfall", f"{stamp(t - timedelta(days=7))} to {stamp(t)}", *ll, tot, SNOW_L[:-1] + [400], SNOW_C, "inches", "NOAA NOHRSC National Snowfall Analysis", stamp(t), ("{:.1f}", .1))
+    amount(o, "7-Day Snowfall", f"{stamp(t - timedelta(days=7))} to {stamp(t)}", *ll, tot, NWS_SNOW_L[:-1] + [400], NWS_SNOW_C, "inches", "NOAA NOHRSC National Snowfall Analysis", stamp(t), ("{:.1f}", .1), nws=True)
 
 
 # ------------------------------------------------------------------ observed precipitation and its departure from normal
