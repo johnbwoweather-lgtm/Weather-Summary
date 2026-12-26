@@ -673,6 +673,9 @@ def total(name, what, levels, colors, scale, unit, how, city=None, nws=False):
             raise NoData(f"{what}: no current forecast periods")
         if gs[-1][1] < now + timedelta(hours=40):
             raise NoData(f"{what}: the file only reaches {stamp(gs[-1][1])}")
+        for i, g in enumerate(gs):
+            a = np.asarray(g[2], dtype=float)
+            print("GRID", name, i, g[1], np.nanmin(a), np.nanmax(a), "negative cells:", int((a < 0).sum()), "scale:", scale, flush=True)
         v = (np.nansum if how == "sum" else np.nanmax)(np.stack([g[2] for g in gs]), axis=0) * scale
         amount(o, what, f"Now through {stamp(gs[-1][1])}", lon, lat, v, levels, colors, unit, "National Weather Service gridded forecast (NDFD)", stamp(max(g[0] for g in gs)), city, nws)
     return run
