@@ -1,0 +1,1525 @@
+{
+ "built": "2026-12-26T23:15:18.650928+00:00",
+ "maps": {
+  "now_slp": {
+   "section": "Now",
+   "title": "Current sea-level pressure",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T23:15:18.650928+00:00"
+  },
+  "now_dew": {
+   "section": "Now",
+   "title": "Current dew point",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T23:15:18.650928+00:00"
+  },
+  "chart1": {
+   "section": "Forecast",
+   "title": "National forecast, today",
+   "source": "NOAA Weather Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "chart2": {
+   "section": "Forecast",
+   "title": "National forecast, tomorrow",
+   "source": "NOAA Weather Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "chart3": {
+   "section": "Forecast",
+   "title": "National forecast, day 3",
+   "source": "NOAA Weather Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "chart4": {
+   "section": "Forecast",
+   "title": "National forecast, day 4",
+   "source": "NOAA Weather Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "chart5": {
+   "section": "Forecast",
+   "title": "National forecast, day 5",
+   "source": "NOAA Weather Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "chart6": {
+   "section": "Forecast",
+   "title": "National forecast, day 6",
+   "source": "NOAA Weather Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "chart7": {
+   "section": "Forecast",
+   "title": "National forecast, day 7",
+   "source": "NOAA Weather Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "tv1": {
+   "section": "Forecast",
+   "title": "Saturday, December 26: TV style",
+   "source": "NOAA Weather Prediction Center, NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "group": "TV style",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "tv2": {
+   "section": "Forecast",
+   "title": "Sunday, December 27: TV style",
+   "source": "NOAA Weather Prediction Center, NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "group": "TV style",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "tv3": {
+   "section": "Forecast",
+   "title": "Monday, December 28: TV style",
+   "source": "NOAA Weather Prediction Center, NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "group": "TV style",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "tv4": {
+   "section": "Forecast",
+   "title": "Tuesday, December 29: TV style",
+   "source": "NOAA Weather Prediction Center, NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "group": "TV style",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "tv5": {
+   "section": "Forecast",
+   "title": "Wednesday, December 30: TV style",
+   "source": "NOAA Weather Prediction Center, NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "group": "TV style",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "tv6": {
+   "section": "Forecast",
+   "title": "Thursday, December 31: TV style",
+   "source": "NOAA Weather Prediction Center, NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "group": "TV style",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "tv7": {
+   "section": "Forecast",
+   "title": "Friday, January 1: TV style",
+   "source": "NOAA Weather Prediction Center, NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "group": "TV style",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "tva1": {
+   "section": "Forecast",
+   "title": "Saturday, December 26: TV style with pressure arrows",
+   "source": "NOAA Weather Prediction Center, NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "group": "TV style with pressure arrows",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "tva2": {
+   "section": "Forecast",
+   "title": "Sunday, December 27: TV style with pressure arrows",
+   "source": "NOAA Weather Prediction Center, NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "group": "TV style with pressure arrows",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "tva3": {
+   "section": "Forecast",
+   "title": "Monday, December 28: TV style with pressure arrows",
+   "source": "NOAA Weather Prediction Center, NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "group": "TV style with pressure arrows",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "tva4": {
+   "section": "Forecast",
+   "title": "Tuesday, December 29: TV style with pressure arrows",
+   "source": "NOAA Weather Prediction Center, NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "group": "TV style with pressure arrows",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "tva5": {
+   "section": "Forecast",
+   "title": "Wednesday, December 30: TV style with pressure arrows",
+   "source": "NOAA Weather Prediction Center, NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "group": "TV style with pressure arrows",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "tva6": {
+   "section": "Forecast",
+   "title": "Thursday, December 31: TV style with pressure arrows",
+   "source": "NOAA Weather Prediction Center, NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "group": "TV style with pressure arrows",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "tva7": {
+   "section": "Forecast",
+   "title": "Friday, January 1: TV style with pressure arrows",
+   "source": "NOAA Weather Prediction Center, NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "group": "TV style with pressure arrows",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "t610": {
+   "section": "Extended",
+   "title": "6\u201310 day temperature",
+   "source": "NOAA Climate Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "p610": {
+   "section": "Extended",
+   "title": "6\u201310 day precipitation",
+   "source": "NOAA Climate Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "t814": {
+   "section": "Extended",
+   "title": "8\u201314 day temperature",
+   "source": "NOAA Climate Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "p814": {
+   "section": "Extended",
+   "title": "8\u201314 day precipitation",
+   "source": "NOAA Climate Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "t34": {
+   "section": "Extended",
+   "title": "Week 3\u20134 temperature",
+   "source": "NOAA Climate Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "p34": {
+   "section": "Extended",
+   "title": "Week 3\u20134 precipitation",
+   "source": "NOAA Climate Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "jet1": {
+   "section": "Jet Stream",
+   "title": "Sunday, December 27: Jet stream, U.S.",
+   "source": "NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "jetna1": {
+   "section": "Jet Stream",
+   "title": "Sunday, December 27: Jet stream, North America",
+   "source": "NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "jet2": {
+   "section": "Jet Stream",
+   "title": "Monday, December 28: Jet stream, U.S.",
+   "source": "NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "jetna2": {
+   "section": "Jet Stream",
+   "title": "Monday, December 28: Jet stream, North America",
+   "source": "NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "jet3": {
+   "section": "Jet Stream",
+   "title": "Tuesday, December 29: Jet stream, U.S.",
+   "source": "NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "jetna3": {
+   "section": "Jet Stream",
+   "title": "Tuesday, December 29: Jet stream, North America",
+   "source": "NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "jet4": {
+   "section": "Jet Stream",
+   "title": "Wednesday, December 30: Jet stream, U.S.",
+   "source": "NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "jetna4": {
+   "section": "Jet Stream",
+   "title": "Wednesday, December 30: Jet stream, North America",
+   "source": "NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "jet5": {
+   "section": "Jet Stream",
+   "title": "Thursday, December 31: Jet stream, U.S.",
+   "source": "NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "jetna5": {
+   "section": "Jet Stream",
+   "title": "Thursday, December 31: Jet stream, North America",
+   "source": "NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "jet6": {
+   "section": "Jet Stream",
+   "title": "Friday, January 1: Jet stream, U.S.",
+   "source": "NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "jetna6": {
+   "section": "Jet Stream",
+   "title": "Friday, January 1: Jet stream, North America",
+   "source": "NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "jet7": {
+   "section": "Jet Stream",
+   "title": "Saturday, January 2: Jet stream, U.S.",
+   "source": "NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "jetna7": {
+   "section": "Jet Stream",
+   "title": "Saturday, January 2: Jet stream, North America",
+   "source": "NOAA Global Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "pattern1": {
+   "section": "Jet Stream",
+   "title": "Sunday, December 27: Jet stream pattern",
+   "source": "NOAA Global Ensemble Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "pattern2": {
+   "section": "Jet Stream",
+   "title": "Monday, December 28: Jet stream pattern",
+   "source": "NOAA Global Ensemble Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "pattern3": {
+   "section": "Jet Stream",
+   "title": "Tuesday, December 29: Jet stream pattern",
+   "source": "NOAA Global Ensemble Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "pattern4": {
+   "section": "Jet Stream",
+   "title": "Wednesday, December 30: Jet stream pattern",
+   "source": "NOAA Global Ensemble Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "pattern5": {
+   "section": "Jet Stream",
+   "title": "Thursday, December 31: Jet stream pattern",
+   "source": "NOAA Global Ensemble Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "pattern6": {
+   "section": "Jet Stream",
+   "title": "Friday, January 1: Jet stream pattern",
+   "source": "NOAA Global Ensemble Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "pattern7": {
+   "section": "Jet Stream",
+   "title": "Saturday, January 2: Jet stream pattern",
+   "source": "NOAA Global Ensemble Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "pattern8": {
+   "section": "Jet Stream",
+   "title": "Sunday, January 3: Jet stream pattern",
+   "source": "NOAA Global Ensemble Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "pattern9": {
+   "section": "Jet Stream",
+   "title": "Monday, January 4: Jet stream pattern",
+   "source": "NOAA Global Ensemble Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "pattern10": {
+   "section": "Jet Stream",
+   "title": "Tuesday, January 5: Jet stream pattern",
+   "source": "NOAA Global Ensemble Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "pattern11": {
+   "section": "Jet Stream",
+   "title": "Wednesday, January 6: Jet stream pattern",
+   "source": "NOAA Global Ensemble Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "pattern12": {
+   "section": "Jet Stream",
+   "title": "Thursday, January 7: Jet stream pattern",
+   "source": "NOAA Global Ensemble Forecast System",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "alerts": {
+   "section": "Hazards",
+   "title": "Active watches, warnings and advisories",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "alert_flood": {
+   "section": "Hazards",
+   "title": "Flood watches, warnings and advisories",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "alert_snow": {
+   "section": "Hazards",
+   "title": "Winter weather watches, warnings and advisories",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "alert_cold": {
+   "section": "Hazards",
+   "title": "Cold and freeze watches, warnings and advisories",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "alert_wind": {
+   "section": "Hazards",
+   "title": "Wind watches, warnings and advisories",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "alert_fire": {
+   "section": "Hazards",
+   "title": "Fire weather watches, warnings and advisories",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "alert_other": {
+   "section": "Hazards",
+   "title": "Fog, Air Quality and other watches, warnings and advisories",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "gust3": {
+   "section": "Hazards",
+   "title": "Peak wind gusts",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "qpf1": {
+   "section": "Rain",
+   "title": "Rainfall total, day 1",
+   "source": "NOAA Weather Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "qpf2": {
+   "section": "Rain",
+   "title": "Rainfall total, days 1\u20132",
+   "source": "NOAA Weather Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "qpf3": {
+   "section": "Rain",
+   "title": "Rainfall total, days 1\u20133",
+   "source": "NOAA Weather Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "qpf4": {
+   "section": "Rain",
+   "title": "Rainfall total, days 1\u20134",
+   "source": "NOAA Weather Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "qpf5": {
+   "section": "Rain",
+   "title": "Rainfall total, days 1\u20135",
+   "source": "NOAA Weather Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "qpf6": {
+   "section": "Rain",
+   "title": "Rainfall total, days 1\u20136",
+   "source": "NOAA Weather Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "qpf7": {
+   "section": "Rain",
+   "title": "Rainfall total, days 1\u20137",
+   "source": "NOAA Weather Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "rainp1": {
+   "section": "Rain",
+   "title": "Precipitation, past 24 hours",
+   "source": "NOAA National Weather Service",
+   "also": [],
+   "ok": true,
+   "group": "Past precipitation and departure from normal",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "raind1": {
+   "section": "Rain",
+   "title": "Precipitation departure, past 24 hours",
+   "source": "NOAA National Weather Service",
+   "also": [],
+   "ok": true,
+   "group": "Past precipitation and departure from normal",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "rainp3": {
+   "section": "Rain",
+   "title": "Precipitation, past 3 days",
+   "source": "NOAA National Weather Service",
+   "also": [],
+   "ok": true,
+   "group": "Past precipitation and departure from normal",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "raind3": {
+   "section": "Rain",
+   "title": "Precipitation departure, past 3 days",
+   "source": "NOAA National Weather Service",
+   "also": [],
+   "ok": true,
+   "group": "Past precipitation and departure from normal",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "rainp5": {
+   "section": "Rain",
+   "title": "Precipitation, past 5 days",
+   "source": "NOAA National Weather Service",
+   "also": [],
+   "ok": true,
+   "group": "Past precipitation and departure from normal",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "raind5": {
+   "section": "Rain",
+   "title": "Precipitation departure, past 5 days",
+   "source": "NOAA National Weather Service",
+   "also": [],
+   "ok": true,
+   "group": "Past precipitation and departure from normal",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "rainp7": {
+   "section": "Rain",
+   "title": "Precipitation, past 7 days",
+   "source": "NOAA National Weather Service",
+   "also": [],
+   "ok": true,
+   "group": "Past precipitation and departure from normal",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "raind7": {
+   "section": "Rain",
+   "title": "Precipitation departure, past 7 days",
+   "source": "NOAA National Weather Service",
+   "also": [],
+   "ok": true,
+   "group": "Past precipitation and departure from normal",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "rainp30": {
+   "section": "Rain",
+   "title": "Precipitation, past 30 days",
+   "source": "NOAA National Weather Service",
+   "also": [],
+   "ok": true,
+   "group": "Past precipitation and departure from normal",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "raind30": {
+   "section": "Rain",
+   "title": "Precipitation departure, past 30 days",
+   "source": "NOAA National Weather Service",
+   "also": [],
+   "ok": true,
+   "group": "Past precipitation and departure from normal",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "rainp60": {
+   "section": "Rain",
+   "title": "Precipitation, past 60 days",
+   "source": "NOAA National Weather Service",
+   "also": [],
+   "ok": true,
+   "group": "Past precipitation and departure from normal",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "raind60": {
+   "section": "Rain",
+   "title": "Precipitation departure, past 60 days",
+   "source": "NOAA National Weather Service",
+   "also": [],
+   "ok": true,
+   "group": "Past precipitation and departure from normal",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "rainp90": {
+   "section": "Rain",
+   "title": "Precipitation, past 90 days",
+   "source": "NOAA National Weather Service",
+   "also": [],
+   "ok": true,
+   "group": "Past precipitation and departure from normal",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "raind90": {
+   "section": "Rain",
+   "title": "Precipitation departure, past 90 days",
+   "source": "NOAA National Weather Service",
+   "also": [],
+   "ok": true,
+   "group": "Past precipitation and departure from normal",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "rainpytd": {
+   "section": "Rain",
+   "title": "Precipitation, year to date",
+   "source": "NOAA National Weather Service",
+   "also": [],
+   "ok": true,
+   "group": "Past precipitation and departure from normal",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "raindytd": {
+   "section": "Rain",
+   "title": "Precipitation departure, year to date",
+   "source": "NOAA National Weather Service",
+   "also": [],
+   "ok": true,
+   "group": "Past precipitation and departure from normal",
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "snow3": {
+   "section": "Snow",
+   "title": "Snowfall forecast, next 3 days",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "ice3": {
+   "section": "Snow",
+   "title": "Ice forecast",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": false,
+   "error": "NoData: Ice Accumulation Forecast: values look wrong (-23.0 to 0.2 inches)",
+   "updated": "2026-12-25T23:51:02.191488+00:00",
+   "kept_previous": true
+  },
+  "sf24": {
+   "section": "Snow",
+   "title": "24-hour snowfall",
+   "source": "NOAA NOHRSC",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "sf48": {
+   "section": "Snow",
+   "title": "48-hour snowfall",
+   "source": "NOAA NOHRSC",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "sf72": {
+   "section": "Snow",
+   "title": "72-hour snowfall",
+   "source": "NOAA NOHRSC",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "sf7d": {
+   "section": "Snow",
+   "title": "7-day snowfall",
+   "source": "NOAA NOHRSC",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "sfseason": {
+   "section": "Snow",
+   "title": "Season snowfall",
+   "source": "NOAA NOHRSC",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "snowdep": {
+   "section": "Snow",
+   "title": "Season snowfall compared with normal",
+   "source": "NOAA Regional Climate Centers",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "depth": {
+   "section": "Snow",
+   "title": "Snow depth",
+   "source": "NOAA NOHRSC",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "swe": {
+   "section": "Snow",
+   "title": "Snow water equivalent",
+   "source": "NOAA NOHRSC",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "melt": {
+   "section": "Snow",
+   "title": "Snow melt, past 24 hours",
+   "source": "NOAA NOHRSC",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "snowsum1": {
+   "section": "Snow",
+   "title": "Snowfall total, day 1",
+   "source": "NOAA National Blend of Models",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "snowsum2": {
+   "section": "Snow",
+   "title": "Snowfall total, days 1\u20132",
+   "source": "NOAA National Blend of Models",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "snowsum3": {
+   "section": "Snow",
+   "title": "Snowfall total, days 1\u20133",
+   "source": "NOAA National Blend of Models",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "snowsum4": {
+   "section": "Snow",
+   "title": "Snowfall total, days 1\u20134",
+   "source": "NOAA National Blend of Models",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "snowsum5": {
+   "section": "Snow",
+   "title": "Snowfall total, days 1\u20135",
+   "source": "NOAA National Blend of Models",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "snowsum6": {
+   "section": "Snow",
+   "title": "Snowfall total, days 1\u20136",
+   "source": "NOAA National Blend of Models",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "snowsum7": {
+   "section": "Snow",
+   "title": "Snowfall total, days 1\u20137",
+   "source": "NOAA National Blend of Models",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "wssi1": {
+   "section": "Winter",
+   "title": "Winter storm impacts, day 1",
+   "source": "NOAA Weather Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "wssi2": {
+   "section": "Winter",
+   "title": "Winter storm impacts, day 2",
+   "source": "NOAA Weather Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "wssi3": {
+   "section": "Winter",
+   "title": "Winter storm impacts, day 3",
+   "source": "NOAA Weather Prediction Center",
+   "also": [
+    "Snow"
+   ],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "winter": {
+   "section": "Winter",
+   "title": "Winter storm impacts, next 3 days",
+   "source": "NOAA Weather Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "winter_alerts": {
+   "section": "Winter",
+   "title": "Winter watches, warnings and advisories",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "now_feels": {
+   "section": "Winter",
+   "title": "Current feels-like temperature",
+   "source": "National Weather Service",
+   "also": [
+    "Now"
+   ],
+   "ok": true,
+   "updated": "2026-12-26T23:15:18.650928+00:00"
+  },
+  "now_temp": {
+   "section": "Temperature",
+   "title": "Current temperature",
+   "source": "National Weather Service",
+   "also": [
+    "Now"
+   ],
+   "ok": true,
+   "updated": "2026-12-26T23:15:18.650928+00:00"
+  },
+  "high1": {
+   "section": "Temperature",
+   "title": "Sunday, December 27: High temperature",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "high2": {
+   "section": "Temperature",
+   "title": "Monday, December 28: High temperature",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "high3": {
+   "section": "Temperature",
+   "title": "Tuesday, December 29: High temperature",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "high4": {
+   "section": "Temperature",
+   "title": "Wednesday, December 30: High temperature",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "high5": {
+   "section": "Temperature",
+   "title": "Thursday, December 31: High temperature",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "high6": {
+   "section": "Temperature",
+   "title": "Friday, January 1: High temperature",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "high7": {
+   "section": "Temperature",
+   "title": "Saturday, January 2: High temperature",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "low1": {
+   "section": "Temperature",
+   "title": "Sunday, December 27: Low temperature",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "low2": {
+   "section": "Temperature",
+   "title": "Monday, December 28: Low temperature",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "low3": {
+   "section": "Temperature",
+   "title": "Tuesday, December 29: Low temperature",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "low4": {
+   "section": "Temperature",
+   "title": "Wednesday, December 30: Low temperature",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "low5": {
+   "section": "Temperature",
+   "title": "Thursday, December 31: Low temperature",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "low6": {
+   "section": "Temperature",
+   "title": "Friday, January 1: Low temperature",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "low7": {
+   "section": "Temperature",
+   "title": "Saturday, January 2: Low temperature",
+   "source": "National Weather Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "dep1": {
+   "section": "Temperature",
+   "title": "Sunday, December 27: Temperature departure",
+   "source": "National Weather Service, NOAA normals",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "dep2": {
+   "section": "Temperature",
+   "title": "Monday, December 28: Temperature departure",
+   "source": "National Weather Service, NOAA normals",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "dep3": {
+   "section": "Temperature",
+   "title": "Tuesday, December 29: Temperature departure",
+   "source": "National Weather Service, NOAA normals",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "dep4": {
+   "section": "Temperature",
+   "title": "Wednesday, December 30: Temperature departure",
+   "source": "National Weather Service, NOAA normals",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "dep5": {
+   "section": "Temperature",
+   "title": "Thursday, December 31: Temperature departure",
+   "source": "National Weather Service, NOAA normals",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "dep6": {
+   "section": "Temperature",
+   "title": "Friday, January 1: Temperature departure",
+   "source": "National Weather Service, NOAA normals",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "dep7": {
+   "section": "Temperature",
+   "title": "Saturday, January 2: Temperature departure",
+   "source": "National Weather Service, NOAA normals",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "past7_dep": {
+   "section": "Temperature",
+   "title": "Temperature departure, past 7 days",
+   "source": "NOAA Regional Climate Centers",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T17:45:00.670591+00:00"
+  },
+  "past7_min": {
+   "section": "Temperature",
+   "title": "Lowest temperature, past 7 days",
+   "source": "NOAA Regional Climate Centers",
+   "also": [
+    "Now"
+   ],
+   "ok": true,
+   "updated": "2026-12-26T17:45:00.670591+00:00"
+  },
+  "drought": {
+   "section": "Drought",
+   "title": "U.S. Drought Monitor",
+   "source": "U.S. Drought Monitor",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "drought_month": {
+   "section": "Drought",
+   "title": "Monthly drought outlook",
+   "source": "NOAA Climate Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "drought_season": {
+   "section": "Drought",
+   "title": "Seasonal drought outlook",
+   "source": "NOAA Climate Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "rivers": {
+   "section": "Water",
+   "title": "River conditions now",
+   "source": "NOAA National Water Prediction Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "rivers_fcst": {
+   "section": "Water",
+   "title": "Highest river level forecast",
+   "source": "NOAA National Water Prediction Service",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "tmonth": {
+   "section": "Climate",
+   "title": "Monthly temperature",
+   "source": "NOAA Climate Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "pmonth": {
+   "section": "Climate",
+   "title": "Monthly precipitation",
+   "source": "NOAA Climate Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "tseason": {
+   "section": "Climate",
+   "title": "Seasonal temperature",
+   "source": "NOAA Climate Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "pseason": {
+   "section": "Climate",
+   "title": "Seasonal precipitation",
+   "source": "NOAA Climate Prediction Center",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  "week_ahead": {
+   "section": "Forecast",
+   "title": "This week's significant weather",
+   "source": "NWS reports and forecasts, news coverage",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T11:44:48Z"
+  },
+  "week_past": {
+   "section": "Forecast",
+   "title": "Last week's significant weather",
+   "source": "NWS reports and forecasts, news coverage",
+   "also": [],
+   "ok": true,
+   "updated": "2026-12-26T11:44:48Z"
+  },
+  "ext_tair": {
+   "section": "Now",
+   "group": "Live maps from other sources",
+   "title": "Air temperature",
+   "source": "Oklahoma Mesonet",
+   "site": "https://www.mesonet.org",
+   "url": "https://data.mesonet.org/data/public/noaa/metar/maps/realtime/latest.tair.png",
+   "also": [],
+   "ok": true,
+   "updated": null
+  },
+  "ext_tdew": {
+   "section": "Now",
+   "group": "Live maps from other sources",
+   "title": "Dew point",
+   "source": "Oklahoma Mesonet",
+   "site": "https://www.mesonet.org",
+   "url": "https://data.mesonet.org/data/public/noaa/metar/maps/realtime/latest.tdew.png",
+   "also": [],
+   "ok": true,
+   "updated": null
+  },
+  "ext_wind": {
+   "section": "Now",
+   "group": "Live maps from other sources",
+   "title": "Wind speed",
+   "source": "Oklahoma Mesonet",
+   "site": "https://www.mesonet.org",
+   "url": "https://data.mesonet.org/data/public/noaa/metar/maps/realtime/latest.winds.png",
+   "also": [],
+   "ok": true,
+   "updated": null
+  },
+  "ext_tapp": {
+   "section": "Now",
+   "group": "Live maps from other sources",
+   "title": "Wind chill / heat index",
+   "source": "Oklahoma Mesonet",
+   "site": "https://www.mesonet.org",
+   "url": "https://data.mesonet.org/data/public/noaa/metar/maps/realtime/latest.tapp.png",
+   "also": [],
+   "ok": true,
+   "updated": null
+  },
+  "ext_tdept": {
+   "section": "Now",
+   "group": "Live maps from other sources",
+   "title": "Temperature departure, past 7 days",
+   "source": "High Plains Regional Climate Center",
+   "site": "https://hprcc.unl.edu",
+   "url": "https://hprcc.unl.edu/products/maps/acis/7dTDeptUS.png",
+   "also": [],
+   "ok": true,
+   "updated": null
+  }
+ },
+ "only": "now",
+ "order": [
+  "now_slp",
+  "now_dew",
+  "chart1",
+  "chart2",
+  "chart3",
+  "chart4",
+  "chart5",
+  "chart6",
+  "chart7",
+  "tv1",
+  "tv2",
+  "tv3",
+  "tv4",
+  "tv5",
+  "tv6",
+  "tv7",
+  "tva1",
+  "tva2",
+  "tva3",
+  "tva4",
+  "tva5",
+  "tva6",
+  "tva7",
+  "t610",
+  "p610",
+  "t814",
+  "p814",
+  "t34",
+  "p34",
+  "jet1",
+  "jetna1",
+  "jet2",
+  "jetna2",
+  "jet3",
+  "jetna3",
+  "jet4",
+  "jetna4",
+  "jet5",
+  "jetna5",
+  "jet6",
+  "jetna6",
+  "jet7",
+  "jetna7",
+  "pattern1",
+  "pattern2",
+  "pattern3",
+  "pattern4",
+  "pattern5",
+  "pattern6",
+  "pattern7",
+  "pattern8",
+  "pattern9",
+  "pattern10",
+  "pattern11",
+  "pattern12",
+  "alerts",
+  "alert_severe",
+  "alert_flood",
+  "alert_snow",
+  "alert_cold",
+  "alert_heat",
+  "alert_wind",
+  "alert_fire",
+  "alert_tropical",
+  "alert_other",
+  "gust3",
+  "qpf1",
+  "qpf2",
+  "qpf3",
+  "qpf4",
+  "qpf5",
+  "qpf6",
+  "qpf7",
+  "rainp1",
+  "raind1",
+  "rainp3",
+  "raind3",
+  "rainp5",
+  "raind5",
+  "rainp7",
+  "raind7",
+  "rainp30",
+  "raind30",
+  "rainp60",
+  "raind60",
+  "rainp90",
+  "raind90",
+  "rainpytd",
+  "raindytd",
+  "snow3",
+  "ice3",
+  "sf24",
+  "sf48",
+  "sf72",
+  "sf7d",
+  "sfseason",
+  "snowdep",
+  "depth",
+  "swe",
+  "melt",
+  "snowsum1",
+  "snowsum2",
+  "snowsum3",
+  "snowsum4",
+  "snowsum5",
+  "snowsum6",
+  "snowsum7",
+  "wssi1",
+  "wssi2",
+  "wssi3",
+  "winter",
+  "winter_alerts",
+  "now_feels",
+  "now_temp",
+  "high1",
+  "high2",
+  "high3",
+  "high4",
+  "high5",
+  "high6",
+  "high7",
+  "low1",
+  "low2",
+  "low3",
+  "low4",
+  "low5",
+  "low6",
+  "low7",
+  "dep1",
+  "dep2",
+  "dep3",
+  "dep4",
+  "dep5",
+  "dep6",
+  "dep7",
+  "past7_dep",
+  "past7_min",
+  "drought",
+  "drought_month",
+  "drought_season",
+  "rivers",
+  "rivers_fcst",
+  "tmonth",
+  "pmonth",
+  "tseason",
+  "pseason"
+ ],
+ "columns": {
+  "Jet Stream": 2,
+  "Rain": 2
+ },
+ "loops": [
+  {
+   "key": "loop_jet",
+   "section": "Jet Stream",
+   "title": "U.S. jet stream, 7-day loop",
+   "button": "Build U.S. loop",
+   "frames": [
+    "jet1",
+    "jet2",
+    "jet3",
+    "jet4",
+    "jet5",
+    "jet6",
+    "jet7"
+   ],
+   "files": [
+    "gif",
+    "mp4",
+    "pptx"
+   ],
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  {
+   "key": "loop_jetna",
+   "section": "Jet Stream",
+   "title": "North America jet stream, 7-day loop",
+   "button": "Build North America loop",
+   "frames": [
+    "jetna1",
+    "jetna2",
+    "jetna3",
+    "jetna4",
+    "jetna5",
+    "jetna6",
+    "jetna7"
+   ],
+   "files": [
+    "gif",
+    "mp4",
+    "pptx"
+   ],
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  {
+   "key": "loop_pattern",
+   "section": "Jet Stream",
+   "title": "Jet stream pattern, 12-day loop",
+   "button": "Build 12-day pattern loop",
+   "frames": [
+    "pattern1",
+    "pattern2",
+    "pattern3",
+    "pattern4",
+    "pattern5",
+    "pattern6",
+    "pattern7",
+    "pattern8",
+    "pattern9",
+    "pattern10",
+    "pattern11",
+    "pattern12"
+   ],
+   "files": [
+    "gif",
+    "mp4",
+    "pptx"
+   ],
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  {
+   "key": "loop_rain",
+   "section": "Rain",
+   "title": "Rainfall total, 7-day loop",
+   "button": "Build rainfall loop",
+   "frames": [
+    "qpf1",
+    "qpf2",
+    "qpf3",
+    "qpf4",
+    "qpf5",
+    "qpf6",
+    "qpf7"
+   ],
+   "files": [
+    "gif",
+    "mp4",
+    "pptx"
+   ],
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  },
+  {
+   "key": "loop_snow",
+   "section": "Snow",
+   "title": "Snowfall total, 7-day loop",
+   "button": "Build snowfall loop",
+   "frames": [
+    "snowsum1",
+    "snowsum2",
+    "snowsum3",
+    "snowsum4",
+    "snowsum5",
+    "snowsum6",
+    "snowsum7"
+   ],
+   "files": [
+    "gif",
+    "mp4",
+    "pptx"
+   ],
+   "updated": "2026-12-26T22:47:03.367304+00:00"
+  }
+ ]
+}
