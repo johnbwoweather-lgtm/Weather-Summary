@@ -55,6 +55,8 @@ def get(url, key=None, span=None, tries=3, wait=120):
             req = urllib.request.Request(url, headers={"User-Agent": "BlueWaterOutlook-maps (john.bwoweather@gmail.com)", **({"Range": f"bytes={span}"} if span else {})})
             with urllib.request.urlopen(req, timeout=wait) as r:
                 d = r.read()
+            if url.endswith(".bin") and b"7777" not in d[-200:] and n < tries - 1:      # cut short: NOAA is replacing the file, so wait and ask again
+                print("SHORT FILE, trying again:", url.rsplit("/", 1)[-1], len(d), flush=True); time.sleep(20 * (n + 1)); continue
             if keep and len(d) > 400:
                 _cache[url, span] = d
             return d
@@ -74,7 +76,11 @@ def layer(service, lid, key):
     feats, off = [], 0
     while True:
         u = f"{service}/{lid}/query?where=1%3D1&outFields=*{BBOX}&outSR=4326&f=geojson&maxAllowableOffset=0.01&orderByFields=objectid&resultOffset={off}&resultRecordCount=1000"
-        j = json.loads(get(u, key + ".json"))
+        for n in range(3):                       # NOAA's map service sometimes answers with an error for a moment
+            j = json.loads(get(u, key + ".json"))
+            if "error" not in j or FIX:
+                break
+            time.sleep(8 * (n + 1))
         if "error" in j:
             raise NoData(f"{key}: NOAA map service error {j['error']}")
         new = j.get("features", [])
@@ -451,7 +457,18 @@ def station_values(m, pts, fmt):
 def metars():
     """Latest airport observations (NWS Aviation Weather Center), lower 48, from the past 90 minutes."""
     import csv, gzip, io
-    txt = gzip.decompress(get("https://aviationweather.gov/data/cache/metars.cache.csv.gz", "metars.csv.gz")).decode("utf8", "replace"); txt = txt[txt.index("raw_text,"):]
+    txt = ""
+    for n in range(3):                           # the file is replaced every minute and is sometimes incomplete
+        try:
+            txt = gzip.decompress(get("https://aviationweather.gov/data/cache/metars.cache.csv.gz", "metars.csv.gz")).decode("utf8", "replace")
+        except (OSError, EOFError):
+            txt = ""
+        if "raw_text," in txt or FIX:
+            break
+        time.sleep(15 * (n + 1))
+    if "raw_text," not in txt:
+        raise NoData("Airport observations: the file was incomplete")
+    txt = txt[txt.index("raw_text,"):]
     out, now = [], datetime.now(timezone.utc); num = lambda v: float(v) if v not in (None, "") else None
     for row in csv.DictReader(io.StringIO(txt)):
         try:
@@ -665,6 +682,20 @@ def amount(o, title, sub, lon, lat, v, levels, colors, unit, source, updated, ci
     m.legend(unit[0].upper() + unit[1:], items[::-1], o.note); m.sites(o.site); m.save(o.out, source, updated)
 
 
+def patch_negatives(a, name, most=50):
+    """Amounts can't be negative, but NOAA's grids sometimes hold a few impossible cells (e.g. -6351 mm of ice).
+    Replace a handful with the middle value of their good neighbors. If there are more, leave them so the map is rejected."""
+    a = np.array(a, dtype=float); bad = a < 0; n = int(bad.sum())
+    if not n or n > most:
+        return a
+    print(f"PATCHED {name}: {n} impossible cells, lowest {np.nanmin(a):.1f}", flush=True)
+    good = np.where(bad, np.nan, a)
+    for y, x in zip(*np.nonzero(bad)):
+        near = good[max(0, y - 3):y + 4, max(0, x - 3):x + 4]
+        a[y, x] = np.nanmedian(near) if np.isfinite(near).any() else np.nan
+    return a
+
+
 def total(name, what, levels, colors, scale, unit, how, city=None, nws=False):
     def run(o):
         (lon, lat), gs = grids(name); now = datetime.now(timezone.utc)
@@ -673,10 +704,7 @@ def total(name, what, levels, colors, scale, unit, how, city=None, nws=False):
             raise NoData(f"{what}: no current forecast periods")
         if gs[-1][1] < now + timedelta(hours=40):
             raise NoData(f"{what}: the file only reaches {stamp(gs[-1][1])}")
-        for i, g in enumerate(gs):
-            a = np.asarray(g[2], dtype=float)
-            print("GRID", name, i, g[1], np.nanmin(a), np.nanmax(a), "negative cells:", int((a < 0).sum()), "scale:", scale, flush=True)
-        v = (np.nansum if how == "sum" else np.nanmax)(np.stack([g[2] for g in gs]), axis=0) * scale
+        v = (np.nansum if how == "sum" else np.nanmax)(np.stack([patch_negatives(g[2], name) for g in gs]), axis=0) * scale
         amount(o, what, f"Now through {stamp(gs[-1][1])}", lon, lat, v, levels, colors, unit, "National Weather Service gridded forecast (NDFD)", stamp(max(g[0] for g in gs)), city, nws)
     return run
 
