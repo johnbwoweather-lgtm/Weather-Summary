@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SDC Weather Impact image</title>
-<meta name="claude:search" content="Editable weekly weather impact table for seven SDC data center sites, Dec 20 – 26, 2026, with National Weather Service alerts and flags. Type in any cell, set its color to Minor, Moderate or Significant, and save the table as a PNG image.">
+<meta name="claude:search" content="Editable weekly weather impact table for seven SDC data center sites, Dec 27 – Jan 2, 2027, with National Weather Service alerts and flags. Type in any cell, set its color to Minor, Moderate or Significant, and save the table as a PNG image.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#10161d);--ink:light-dark(#14212e,#e8eef4);--muted:light-dark(#52606d,#a9b6c3);--line:light-dark(#c4ced8,#3a4754);--blue:#0b6fc2}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -50,14 +50,14 @@ h1{font-size:32px}h2{font-size:21px;margin-bottom:8px}
 </main>
 <script>
 {
-const DAYS=["Sunday\nDec 20", "Monday\nDec 21", "Tuesday\nDec 22", "Wednesday\nDec 23", "Thursday\nDec 24", "Friday\nDec 25", "Saturday\nDec 26"];
+const DAYS=["Sunday\nDec 27", "Monday\nDec 28", "Tuesday\nDec 29", "Wednesday\nDec 30", "Thursday\nDec 31", "Friday\nJan 1", "Saturday\nJan 2"];
 const SITES=['IGE Seattle','IGC Columbia','IGQ Quincy','SDC Umatilla','IGA Ashburn','IGM Manhattan','SDC Austin'];
 const AH=['NWS alert in effect','Until','Forecast flags and notes'];
 const FOOT='G = peak gust in mph, shown at 30+. Snow is shown at 1 in. or more. Rain means a 50%+ chance, and at least 0.10 in. where NWS gives an amount.';
 const KEYS=[['Significant',3],['Moderate',2],['Minor',1]];
 const COL={1:'#7ed957',2:'#ffb65c',3:'#ff6b78',0:'#dde2e7'};
-const START={"sub": "Dec 20 – 26, 2026. NWS forecast and alerts as of Sun, Dec 20, 7 AM CT.", "grid": [["Rain", "", "", "Rain", "Rain", "", "Rain"], ["Winter Storm Warning\nSnow 6.9 in", "", "", "", "Snow 1.8 in", "", "Snow 1.9 in"], ["Winter Weather Advisory\nSnow 4.6 in", "Winter Weather Advisory", "", "", "Snow 1.2 in", "", "Snow 1 in"], ["Special Weather Statement\nRain", "G31", "", "", "", "", ""], ["", "", "", "", "Rain", "G30", ""], ["", "", "", "G36", "Rain, G38", "G32", ""], ["", "", "", "G31", "", "", ""]], "lv": {}, "al": [["None", "", "No NWS flag. Open-Meteo has 44 mph gusts Sunday (NWS: 23 mph). Open-Meteo has 7.6 in. snow Sunday (NWS: 0.0 in.)."], ["Winter Storm Warning", "Mon, Dec 21, 12 AM PT", "Open-Meteo has 42 mph gusts Monday (NWS: 23 mph). Watch-level snow: 6.9 in. Sunday (Open-Meteo: 4.3 in.). Open-Meteo has 10°F low Wednesday (NWS: 16°F)."], ["Winter Weather Advisory", "Mon, Dec 21, 6 AM PT", "Advisory-level snow: 4.6 in. Sunday (Open-Meteo: 3.8 in.). Open-Meteo has 6°F low Wednesday (NWS: 12°F)."], ["Special Weather Statement", "Sun, Dec 20, 8 AM PT", "No NWS flag. Open-Meteo has 49 mph gusts Monday (NWS: 31 mph)."], ["None", "", "No NWS flag. Open-Meteo has 48 mph gusts Thursday (NWS: 29 mph). Open-Meteo has 1.3 in. rain Thursday (NWS: 0.0 in.)."], ["None", "", "Advisory-level gusts: 38 mph Thursday (Open-Meteo: 65 mph). Open-Meteo has 1.6 in. rain Thursday (NWS: 0.0 in.)."], ["None", "", "No NWS flag. Open-Meteo has 40 mph gusts Wednesday (NWS: 31 mph)."]]};
-const KEY='sdc-impact-2026-12-20', $=id=>document.getElementById(id), copy=o=>JSON.parse(JSON.stringify(o));
+const START={"sub": "Dec 27 – Jan 2, 2027. NWS forecast and alerts as of Sun, Dec 27, 7:02 AM CT.", "grid": [["Coastal Flood Advisory\nSpecial Weather Statement", "", "", "", "", "", ""], ["", "", "", "", "Rain", "", ""], ["", "", "", "", "", "", ""], ["", "", "", "", "", "", ""], ["High Wind Watch\nFlood Watch", "High Wind Watch\nFlood Watch\nRain, G47", "", "", "", "", ""], ["Flood Watch\nHigh Wind Watch\nCoastal Flood Watch", "Flood Watch\nHigh Wind Watch\nCoastal Flood Watch\nRain, G52", "Flood Watch\nG36", "", "", "", ""], ["", "", "", "", "", "", "G39"]], "lv": {}, "al": [["Coastal Flood Advisory, Special Weather Statement", "Sun, Dec 27, 10 AM PT; Sun, Dec 27, 4 PM PT", "No NWS flag. Open-Meteo has 37 mph gusts Monday (NWS: 13 mph)."], ["None", "", "No NWS flag. Open-Meteo has 2.7 in. snow Friday (NWS: 0.1 in.)."], ["None", "", "No NWS flag. Open-Meteo has 2.5 in. snow Friday (NWS: 0.0 in.)."], ["None", "", "No NWS flag. Open-Meteo has 44 mph gusts Thursday (NWS: 8 mph)."], ["High Wind Watch, Flood Watch", "Mon, Dec 28, 6 PM ET; Mon, Dec 28, 7 PM ET", "Advisory-level gusts: 47 mph Monday (Open-Meteo: 50 mph). Advisory-level rain: 1.5 in. Monday (Open-Meteo: 2.2 in.)."], ["Flood Watch, High Wind Watch, Coastal Flood Watch", "Tue, Dec 29, 7 AM ET; Mon, Dec 28, 7 PM ET; Mon, Dec 28, 2 PM ET", "Watch-level gusts: 52 mph Monday (Open-Meteo: 58 mph). Advisory-level rain: 1.7 in. Monday (Open-Meteo: 2.2 in.)."], ["None", "", "Advisory-level gusts: 39 mph Saturday (Open-Meteo: 37 mph)."]]};
+const KEY='sdc-impact-2026-12-27', $=id=>document.getElementById(id), copy=o=>JSON.parse(JSON.stringify(o));
 let S=copy(START), sel=null, dl=null;
 try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&v.grid&&v.al)S=v}catch(e){}
 const keep=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
