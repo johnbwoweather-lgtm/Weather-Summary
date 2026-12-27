@@ -665,7 +665,17 @@ def amount(o, title, sub, lon, lat, v, levels, colors, unit, source, updated, ci
     m.legend(unit[0].upper() + unit[1:], items[::-1], o.note); m.sites(o.site); m.save(o.out, source, updated)
 
 
-def total(name, what, levels, colors, scale, unit, how, city=None, nws=False):
+def drop_negative(what, gs, limit):
+    """Blank out negative amounts, which can't be real. Stops if more than `limit` (a share of the grid) is negative."""
+    v = np.stack([g[2] for g in gs]); neg = v < 0
+    bad = neg.any(axis=0); n, share = int(bad.sum()), bad.sum() / max(1, np.isfinite(v).any(axis=0).sum())
+    if share > limit:
+        raise NoData(f"{what}: {share:.1%} of the grid has negative amounts (limit {limit:.1%})")
+    return [(g[0], g[1], np.where(k, np.nan, g[2])) for g, k in zip(gs, neg)], n
+
+
+def total(name, what, levels, colors, scale, unit, how, city=None, nws=False, max_negative=None):
+    """max_negative: share of the grid that may be negative and is then ignored; None leaves the data as it is."""
     def run(o):
         (lon, lat), gs = grids(name); now = datetime.now(timezone.utc)
         gs = [g for g in gs if now < g[1] <= now + timedelta(hours=72)]
@@ -676,6 +686,11 @@ def total(name, what, levels, colors, scale, unit, how, city=None, nws=False):
         for i, g in enumerate(gs):
             a = np.asarray(g[2], dtype=float)
             print("GRID", name, i, g[1], np.nanmin(a), np.nanmax(a), "negative cells:", int((a < 0).sum()), "scale:", scale, flush=True)
+        if max_negative is not None:
+            gs, n = drop_negative(what, gs, max_negative)
+            if n:
+                print(f"::warning::{what}: ignored bad negative values at {n} grid points", flush=True)
+                o.note = [*o.note, "Some NWS data points were bad and are left out."]
         v = (np.nansum if how == "sum" else np.nanmax)(np.stack([g[2] for g in gs]), axis=0) * scale
         amount(o, what, f"Now through {stamp(gs[-1][1])}", lon, lat, v, levels, colors, unit, "National Weather Service gridded forecast (NDFD)", stamp(max(g[0] for g in gs)), city, nws)
     return run
@@ -1403,7 +1418,7 @@ MAPS = {  # key: (section, title, function)
  **{f"qpf{n}": ("Rain", f"Rainfall total, day {n}", accum("rain", n)) for n in range(1, 8)},
  **{f"{k}{n}": ("Rain", f"{t}, {PERIODS[n][2].lower()}", rain_past(n, k == "raind")) for n in PERIODS for k, t in (("rainp", "Precipitation"), ("raind", "Precipitation departure"))},
  "snow3": ("Snow", "Snowfall forecast, next 3 days", total("ds.snow.bin", "Snowfall Forecast, Next 3 Days", NWS_SNOW_L, NWS_SNOW_C, 39.3701, "inches", "sum", ("{:.1f}", .1), nws=True)),
- "ice3": ("Snow", "Ice forecast", total("ds.iceaccum.bin", "Ice Accumulation Forecast", ICE_L, ICE_C, .0393701, "inches", "sum")), 
+ "ice3": ("Snow", "Ice forecast", total("ds.iceaccum.bin", "Ice Accumulation Forecast", ICE_L, ICE_C, .0393701, "inches", "sum", max_negative=.001)), 
  "sf24": ("Snow", "24-hour snowfall", snowfall("24h")), "sf48": ("Snow", "48-hour snowfall", snowfall("48h")), "sf72": ("Snow", "72-hour snowfall", snowfall("72h")), "sf7d": ("Snow", "7-day snowfall", snowfall_week), "sfseason": ("Snow", "Season snowfall", snowfall("season")),
  "snowdep": ("Snow", "Season snowfall compared with normal", snow_departure), "depth": ("Snow", "Snow depth", snodas(1036, "Snow Depth", DEPTH_L, SNOW_C, .0393701, "inches", ("{:.0f}", .5))),
  "swe": ("Snow", "Snow water equivalent", snodas(1034, "Snow Water Equivalent", SWE_L, SWE_C, .0393701, "inches of water")), "melt": ("Snow", "Snow melt, past 24 hours", snodas(1044, "Snow Melt, Past 24 Hours", MELT_L, MELT_C, .000393701, "inches of water")),
