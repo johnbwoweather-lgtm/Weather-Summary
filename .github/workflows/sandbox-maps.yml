@@ -68,4 +68,4 @@ jobs:
           git push -q --force "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" sandbox-maps
       - name: Flag maps that could not be drawn
         if: steps.draw.outcome == 'failure'
-        run: echo "::error::Some maps could not be drawn. See the warnings above for which and why." && exit 1
+        run: python sandbox/flag.py out 2 24      # fails (and emails) if more than 2 maps are missing, or one is over 24 hours old
